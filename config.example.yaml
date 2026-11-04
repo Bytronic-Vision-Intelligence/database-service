@@ -71,3 +71,7 @@ service:
 
 logging:
   level: INFO
+  # PROOF OF CONCEPT: publish this service's own log records at or above this
+  # level as JSON on <project>/database/<service_id>/logs, over a separate MQTT
+  # connection. Omit it to publish nothing (the default).
+  # mqtt_level: WARNING
