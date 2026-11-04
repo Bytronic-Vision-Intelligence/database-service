@@ -54,7 +54,8 @@ class MqttLogHandlerClass(logging.Handler):
         self._publishing = threading.local()
 
     @classmethod
-    def from_config(cls, config: dict[str, Any], service: str) -> MqttLogHandlerClass | None:
+    def from_config(cls, config: dict[str, Any], service: str,
+                    service_id: str | None = None) -> MqttLogHandlerClass | None:
         """Build and connect the handler from a service config, or None when it is not enabled.
 
         Uses its own MQTT connection, so log traffic never shares a lock or a
@@ -64,15 +65,17 @@ class MqttLogHandlerClass(logging.Handler):
         Args:
             config: the whole service config (project, service_id, mqtt, logging).
             service: the service name used in the topic, e.g. "database".
+            service_id: this instance's id; default config["service_id"], else "<service>_1".
         Returns:
             the handler, already connected, or None when logging.mqtt_level is not set.
         """
         level = (config.get("logging") or {}).get("mqtt_level")
         if level is None:
             return None
-        mqtt = config.get("mqtt") or {}
+        # "mqtt" is the common layout; "broker_details" is the older one some services still read
+        mqtt = config.get("mqtt") or config.get("broker_details") or {}
         project = config.get("project", "project")
-        service_id = config.get("service_id", f"{service}_1")
+        service_id = service_id or config.get("service_id", f"{service}_1")
         client = MQTTClient(MQTTConfig(host=mqtt["mqtt_ip"], port=int(mqtt["mqtt_port"])))
         try:
             client.connect()
@@ -88,6 +91,21 @@ class MqttLogHandlerClass(logging.Handler):
         topic = f"{project}/{service}/{service_id}/{LOGS_TOPIC_SUFFIX}"
         handler = cls(publish, topic, service, service_id, str(level).upper())
         handler.close_client = client.disconnect
+        return handler
+
+    @classmethod
+    def attach(cls, config: dict[str, Any], service: str,
+               service_id: str | None = None) -> MqttLogHandlerClass | None:
+        """from_config, then add the handler to the root logger, so every module's records reach it.
+
+        Call after logging_setup.configure(), which replaces the root handlers.
+        """
+        handler = cls.from_config(config, service, service_id)
+        if handler is None:
+            return None
+        logging.getLogger().addHandler(handler)
+        logging.getLogger(__name__).info(
+            "Publishing %s and above to %s", logging.getLevelName(handler.level), handler.topic)
         return handler
 
     def payload(self, record: logging.LogRecord) -> dict[str, Any]:

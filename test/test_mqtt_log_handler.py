@@ -103,3 +103,42 @@ def test_an_unreachable_broker_disables_log_publishing_without_stopping_the_serv
 
     assert handler is None
     assert "Log publishing disabled" in caplog.text
+
+
+def test_the_topic_uses_a_given_service_id_and_the_older_broker_key(monkeypatch):
+    connected = []
+
+    class FakeClient:
+        def __init__(self, config):
+            connected.append((config.host, config.port))
+
+        def connect(self):
+            return None
+
+        def disconnect(self):
+            return None
+
+        def publish(self, *args, **kwargs):
+            return None
+
+    monkeypatch.setattr("app.dependencies.mqtt_log_handler_class.MQTTClient", FakeClient)
+    config = {"project": "churchill", "broker_details": {"mqtt_ip": "localhost", "mqtt_port": 1883},
+              "logging": {"mqtt_level": "WARNING"}}
+
+    handler = MqttLogHandlerClass.from_config(config, "camera", "colour_1")
+
+    assert handler.topic == "churchill/camera/colour_1/logs"
+    assert connected == [("localhost", 1883)]
+
+
+def test_attach_adds_the_handler_to_the_root_logger(monkeypatch):
+    handler = MqttLogHandlerClass(lambda topic, payload: None, TOPIC, "database", "database_1")
+    monkeypatch.setattr(MqttLogHandlerClass, "from_config", classmethod(lambda cls, config, service, service_id=None: handler))
+
+    attached = MqttLogHandlerClass.attach({}, "database")
+
+    root = logging.getLogger()
+    try:
+        assert attached is handler and handler in root.handlers
+    finally:
+        root.removeHandler(handler)
