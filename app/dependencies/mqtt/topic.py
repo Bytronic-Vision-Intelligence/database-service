@@ -21,6 +21,11 @@ class Topic():
         self.image_bytes = ImageBytesStoreClass()
         self.thread = None
         self.timeout = details.get("timout", 10)
+        #: False for a blocking topic whose data a search does not use (a camera image kept only
+        #: for Add New Part): a search then neither waits for it nor reads it
+        self.wait_in_search = details.get("wait_in_search", True)
+        if not isinstance(self.wait_in_search, bool):
+            raise ValueError(f"Error : wait_in_search for topic {self.name} must be true or false")
         if self.is_subscribe:
             self.__create_listener()
 
@@ -70,6 +75,21 @@ def check_for_messages(topic:Topic):
         logger.warning("Unreadable message on %s: %s", topic.topic, error)
 
     return message
+
+
+def discard_waiting(topic:Topic) -> int:
+    '''drops every message already queued on a topic, so data nobody read cannot pile up
+    Args:
+        topic: the topic whose queue is emptied
+    Returns:
+        the number of messages dropped'''
+    dropped = 0
+    while True:
+        try:
+            topic.queue.get_nowait()
+        except Empty:
+            return dropped
+        dropped += 1
 
 
 def check_for_matching_message(topic:Topic, message_id:str=None):

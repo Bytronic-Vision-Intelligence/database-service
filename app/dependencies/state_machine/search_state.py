@@ -2,7 +2,7 @@ from .base_functions.state import State
 from .publish_state import PublishState
 from dependencies.mqtt.mqtt_functions import MQTTClient
 from dependencies.database_actions.sqlite_database_actions import SqliteDatabaseActions
-from dependencies.mqtt.topic import check_for_matching_message
+from dependencies.mqtt.topic import check_for_matching_message, discard_waiting
 from json import dumps
 import logging
 
@@ -20,6 +20,11 @@ class SearchState(State):
         try:
             search_data = self.message
             for subscriber in self.my_state_machine.blocking_subscribers:
+                if not subscriber.wait_in_search:
+                    # data the search does not use (e.g. images kept for Add New Part): don't wait
+                    # for it, and drop what has queued so it cannot pile up between Add New Parts
+                    discard_waiting(subscriber)
+                    continue
                 search_data.update(check_for_matching_message(subscriber, self.message.get("message_id")))
 
             missing = [column for column in self.my_state_machine.search_headers if search_data.get(column) is None]

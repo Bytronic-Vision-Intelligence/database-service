@@ -30,15 +30,19 @@ mqtt:
       is_subscribe: false
       is_trigger: false
     # Any other subscribe, non-trigger topic is read once per instruction and its
-    # "image" stored in the column named after the topic.
+    # "image" stored in the column named after the topic. A search waits for each
+    # of them too, unless wait_in_search: false (for data only Add New Part
+    # stores, such as camera images; the search then neither waits nor reads it).
     - name: depth_data
       topic: project/camera/depth_1/image
       is_subscribe: true
       is_trigger: false
+      # wait_in_search: false
     - name: colour_data
       topic: project/camera/colour_1/image
       is_subscribe: true
       is_trigger: false
+      # wait_in_search: false
 
 service:
   database:
