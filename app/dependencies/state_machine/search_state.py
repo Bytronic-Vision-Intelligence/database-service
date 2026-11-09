@@ -83,7 +83,8 @@ class SearchState(State):
             table_name,
             message,headers,
             threshold,
-            db.get("max_results")
+            db.get("max_results"),
+            db.get("result_columns")
         )
         response["matches_found"]=len(search_results)
         client.publish(

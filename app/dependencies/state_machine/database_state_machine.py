@@ -94,6 +94,17 @@ class DatabaseStateMachine(StateMachine):
             db[database["database_name"]].create_search_index(table_name, search_headers)
         # the most plates a search returns, nearest first; match object-matching's match_count
         db["max_results"]=database.get("max_results")
+        # the columns a search result carries (default: every column); leaving out an image
+        # nobody reads saves reading that BLOB for every match
+        result_columns = database["tables"][0].get("result_columns")
+        if result_columns is not None:
+            table_columns = db[database["database_name"]].database_map
+            if not isinstance(result_columns, list) or not result_columns:
+                raise ValueError("Error : result_columns must be a non-empty list of column names")
+            unknown = [column for column in result_columns if column not in table_columns]
+            if unknown:
+                raise ValueError(f"Error : result_columns {unknown} are not columns of {table_name}")
+        db["result_columns"]=result_columns
         return db, headers, search_headers
 
     @staticmethod

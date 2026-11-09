@@ -120,12 +120,14 @@ class DatabaseActions(ABC):
             search_details:dict,
             headers:list,
             threshold:float = 0,
-            max_results:int = None):
+            max_results:int = None,
+            result_columns:list = None):
         '''Performs a search on a database table based on a set list of comumns and their associated data
         Args:
             database_table: a string value containing the database table that will be targeted for the search
             search_details: a ditcionary containing the search details
             max_results: with a threshold, return at most this many, nearest first
+            result_columns: the columns each result carries; None returns every column
         Returns:
             search_results: a dictionary of results from the server
         '''
@@ -133,7 +135,8 @@ class DatabaseActions(ABC):
             search_term, parameters = self._construct_search_query(
                 search_details, 
                 database_table, 
-                headers
+                headers,
+                result_columns
             )
         else:
             search_term, parameters = self._construct_fuzzy_search_query(
@@ -141,13 +144,14 @@ class DatabaseActions(ABC):
                 database_table, 
                 threshold,
                 headers,
-                max_results
+                max_results,
+                result_columns
             )
         query = f"{search_term}"
 
         results = self.execute_query(query, parameters)
         try:
-            results = self._map_from_database(results, self.database_map)
+            results = self._map_from_database(results, result_columns or self.database_map)
         except Exception as e:
             logger.error("Unable to map data from database: %s", e)
         return results

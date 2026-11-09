@@ -69,11 +69,13 @@ class SqliteDatabaseActions(DatabaseActions):
             self, 
             terms:dict, 
             database_table:str,
-            headers:list
+            headers:list,
+            result_columns:list = None
         ):
         '''creates a search queory from a dictionary of terms
         Args:
             terms: a dictionary of terms to be used for the search
+            result_columns: the columns to return; None returns every column
         Returns:
             query: a string containing the correctly formatted queory
             parameters: a list of parameters
@@ -89,7 +91,7 @@ class SqliteDatabaseActions(DatabaseActions):
 
         columns = ", ".join(fields)
         placeholders = ", ".join(["?"] * len(fields))
-        query = f"SELECT * FROM {database_table} WHERE ({columns}) = ({placeholders});"
+        query = f"SELECT {self._select_list(result_columns)} FROM {database_table} WHERE ({columns}) = ({placeholders});"
         parameters = tuple(terms[field] for field in fields)
         return query, parameters
 
@@ -99,7 +101,8 @@ class SqliteDatabaseActions(DatabaseActions):
             database_table:str, 
             threshold:int,
             headers:list,
-            max_results:int = None
+            max_results:int = None,
+            result_columns:list = None
         ):
         '''creates a search queory from a dictionary of terms
         Args:
@@ -123,8 +126,9 @@ class SqliteDatabaseActions(DatabaseActions):
         # reads only the first match_count results, so row order would drop a close plate stored
         # late (SKU 67 was 11th of 15 in its size group and never reached the matcher).
         closeness = " + ".join(f"ABS({field} - ?) / ?" for field in fields)
+        select = self._select_list(result_columns)
         query = f"""
-            SELECT *
+            SELECT {select}
             FROM {database_table}
             WHERE {" AND ".join(conditions)}
             ORDER BY {closeness}
@@ -140,7 +144,7 @@ class SqliteDatabaseActions(DatabaseActions):
             # covers, then read only those rows. Reading SELECT * for every row in tolerance reads
             # each plate's reference images (about 2 MB) and costs about 4 ms per stored plate.
             query = f"""
-            SELECT *
+            SELECT {select}
             FROM {database_table}
             WHERE rowid IN (
                 SELECT rowid
@@ -154,6 +158,19 @@ class SqliteDatabaseActions(DatabaseActions):
             parameters += (int(max_results),) + parameters[len(parameters) // 2:]
 
         return query, parameters
+
+    @staticmethod
+    def _select_list(result_columns:list = None) -> str:
+        '''the SELECT list for a search: only the columns a result needs, so a search does not
+        read images nobody uses (each image is a large BLOB); None selects every column
+        Args:
+            result_columns: column names, already checked against the table at start-up
+        '''
+        if not result_columns:
+            return "*"
+        if any(not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", column) for column in result_columns):
+            raise ValueError("Invalid database column name")
+        return ", ".join(result_columns)
 
     def create_search_index(self, database_table:str, columns:list):
         '''indexes the searchable columns, so a search reads the measurements without the reference

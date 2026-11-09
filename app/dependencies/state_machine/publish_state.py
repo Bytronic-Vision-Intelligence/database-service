@@ -50,7 +50,7 @@ class PublishState(State):
         for packet in packet_list:
             payload = packet.get("payload")
             topic = packet.get("topic")
-            payload.pop("depth_data")
+            payload.pop("depth_data", None)
             packet_size = getsizeof(
                 payload
             )

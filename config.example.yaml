@@ -68,6 +68,10 @@ service:
       - database_table: sku_table
         columns: [id, depth, perimeter, radius, depth_data, colour_data, sku]
         searchable_columns: [depth, perimeter, radius]
+        # The columns a search result carries; leave it out to return every
+        # column. Leaving out an image nobody reads (each is a large BLOB)
+        # saves reading it for every match.
+        # result_columns: [id, depth, perimeter, radius, colour_data, sku]
 
 logging:
   level: INFO
