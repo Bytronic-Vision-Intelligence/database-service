@@ -2,11 +2,13 @@ import threading
 from queue import Queue
 
 from mqtt_client import MQTTClient, MQTTConfig
+from .image_bytes_store_class import ImageBytesStoreClass, bytes_topic_for
 import logging
 
 logger = logging.getLogger(__name__)
 
-def subscribe_listener(ip: str, port: int, trigger_topic: str, result_queue: Queue, stop_event: threading.Event):
+def subscribe_listener(ip: str, port: int, trigger_topic: str, result_queue: Queue, stop_event: threading.Event,
+                       image_bytes: "ImageBytesStoreClass | None" = None):
     """Connect to a broker and feed every message on `trigger_topic` into a queue.
 
     Args:
@@ -15,6 +17,8 @@ def subscribe_listener(ip: str, port: int, trigger_topic: str, result_queue: Que
         trigger_topic: the topic to watch.
         result_queue: queue used to hand payloads back to the main thread.
         stop_event: shared shutdown signal (reserved; the client owns its loop).
+        image_bytes: when given, image bytes on `<trigger_topic>/bytes` are filed here
+            (camera-service publish_bytes); the main thread pairs them with their JSON packet.
     """
     config = MQTTConfig(host=ip, port=port)
     client = MQTTClient(config)
@@ -26,8 +30,12 @@ def subscribe_listener(ip: str, port: int, trigger_topic: str, result_queue: Que
         result_queue.put(payload)
 
     client.subscribe(trigger_topic, _on_message)
+    bytes_topic = bytes_topic_for(trigger_topic) if image_bytes is not None else None
+    if bytes_topic:
+        client.subscribe(bytes_topic, lambda _topic, payload: image_bytes.put(payload))
 
-def start_subscribe_thread(ip: str, port: int, topic: str, queue: Queue, stop_event: threading.Event) -> threading.Thread:
+def start_subscribe_thread(ip: str, port: int, topic: str, queue: Queue, stop_event: threading.Event,
+                           image_bytes: "ImageBytesStoreClass | None" = None) -> threading.Thread:
     """Run `subscribe_listener` on a daemon thread.
 
     Args:
@@ -41,7 +49,7 @@ def start_subscribe_thread(ip: str, port: int, topic: str, queue: Queue, stop_ev
     """
     thread = threading.Thread(
         target=subscribe_listener,
-        args=(ip, port, topic, queue, stop_event),
+        args=(ip, port, topic, queue, stop_event, image_bytes),
         daemon=True,
     )
     thread.start()

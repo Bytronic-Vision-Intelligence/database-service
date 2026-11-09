@@ -11,7 +11,8 @@ def _topic(*payloads, is_trigger=True, timeout=0.01):
     queue = Queue()
     for payload in payloads:
         queue.put(payload)
-    return SimpleNamespace(topic="project/test", queue=queue, is_subscribe=True, is_trigger=is_trigger, timeout=timeout)
+    return SimpleNamespace(topic="project/test", queue=queue, is_subscribe=True, is_trigger=is_trigger, timeout=timeout,
+                           attach_image=lambda message: message)
 
 
 def test_an_empty_trigger_queue_returns_the_default_and_logs_nothing(caplog):

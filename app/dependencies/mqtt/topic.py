@@ -1,4 +1,5 @@
 from queue import Queue, Empty
+from .image_bytes_store_class import ImageBytesStoreClass
 from .mqtt_functions import start_subscribe_thread
 from json import loads
 from time import monotonic
@@ -16,6 +17,8 @@ class Topic():
         self.is_subscribe = details["is_subscribe"]
         self.is_trigger = details["is_trigger"]
         self.queue = Queue()
+        #: camera image bytes sent on <topic>/bytes (publish_bytes), filed by message_id
+        self.image_bytes = ImageBytesStoreClass()
         self.thread = None
         self.timeout = details.get("timout", 10)
         if self.is_subscribe:
@@ -28,8 +31,13 @@ class Topic():
             self.broker["mqtt_port"], 
             self.topic, 
             self.queue,
-            None
+            None,
+            image_bytes=self.image_bytes,
         )
+
+    def attach_image(self, message):
+        """Swap a camera packet's "image": true/false for its strips' bytes; other messages pass through."""
+        return self.image_bytes.attach(message, self.topic, self.timeout)
 
 
 def check_for_messages(topic:Topic):
@@ -47,14 +55,14 @@ def check_for_messages(topic:Topic):
 
     if topic.is_subscribe and not topic.is_trigger:
         try:
-            return loads(topic.queue.get(block = True, timeout=topic.timeout))
+            return topic.attach_image(loads(topic.queue.get(block = True, timeout=topic.timeout)))
         except Empty:
             logger.warning("No message on %s within %s s", topic.topic, topic.timeout)
         except (ValueError, TypeError) as error:
             logger.warning("Unreadable message on %s: %s", topic.topic, error)
 
     try:
-        message = loads(topic.queue.get_nowait())
+        message = topic.attach_image(loads(topic.queue.get_nowait()))
     except Empty:
         pass    # nothing waiting: the normal case on every idle tick, so not logged
     except (ValueError, TypeError) as error:
@@ -86,5 +94,5 @@ def check_for_matching_message(topic:Topic, message_id:str=None):
         except Empty:
             continue
         if message.get("message_id") == message_id:
-            return message
+            return topic.attach_image(message)   # only the packet used waits for its bytes
         logger.info("Discarding stale message %s on %s, waiting for %s", message.get('message_id'), topic.topic, message_id)

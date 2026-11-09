@@ -2,6 +2,7 @@ from dependencies.state_machine.base_functions.state import State
 from dependencies.state_machine.write_state import WriteState
 from dependencies.database_actions.mysql_database_actions import MysqlDatabaseActions
 from dependencies.mqtt.topic import check_for_matching_message
+from dependencies.image_storage_functions import image_to_storage_text
 from datetime import datetime
 import logging
 
@@ -39,7 +40,7 @@ class UpdateState(State):
         for subscriber in self.my_state_machine.blocking_subscribers:
             subscriber_data=check_for_matching_message(subscriber, self.message.get("message_id"))
             if "image" in subscriber_data:
-                    subscriber_data[subscriber.name] = subscriber_data.pop("image")
+                    subscriber_data[subscriber.name] = image_to_storage_text(subscriber_data.pop("image"))
             subscriber_data["date_added"] = datetime.now()
             update_data.update(subscriber_data)
 
