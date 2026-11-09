@@ -118,3 +118,17 @@ def test_start_up_refuses_a_result_column_the_table_lacks(tmp_path):
 def test_start_up_refuses_an_empty_result_columns_list(tmp_path):
     with pytest.raises(ValueError, match="result_columns must be a non-empty list"):
         _setup(tmp_path, [])
+
+
+def test_start_up_matches_result_columns_to_the_table_ignoring_case(tmp_path):
+    path = tmp_path / "skus.db"
+    with sqlite3.connect(path) as connection:
+        connection.execute("CREATE TABLE sku_table (Id TEXT, depth REAL, perimeter REAL, radius REAL, sku TEXT)")
+    table = {"database_table": "sku_table", "columns": ["id", "sku"], "searchable_columns": SEARCHED,
+             "result_columns": ["id", "sku"]}
+    config = {"service": {"database": {"database_name": "skus", "file_location": str(path),
+                                       "search_tolerances": TOLERANCES, "tables": [table]}}}
+
+    db, _, _ = DatabaseStateMachine._DatabaseStateMachine__setup_database(config)
+
+    assert db["result_columns"] == ["id", "sku"]

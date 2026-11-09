@@ -101,7 +101,8 @@ class DatabaseStateMachine(StateMachine):
             table_columns = db[database["database_name"]].database_map
             if not isinstance(result_columns, list) or not result_columns:
                 raise ValueError("Error : result_columns must be a non-empty list of column names")
-            unknown = [column for column in result_columns if column not in table_columns]
+            known = {column.lower() for column in table_columns}   # SQLite column names ignore case
+            unknown = [column for column in result_columns if str(column).lower() not in known]
             if unknown:
                 raise ValueError(f"Error : result_columns {unknown} are not columns of {table_name}")
         db["result_columns"]=result_columns
