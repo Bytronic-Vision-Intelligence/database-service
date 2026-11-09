@@ -1,6 +1,7 @@
 from .base_functions.state import State
 from mqtt_client import MQTTConnectionError
 from dependencies.mqtt.mqtt_functions import packetise_results
+from dependencies.mqtt.binary_publish_functions import publish_with_image_bytes
 from time import sleep
 from sys import getsizeof
 import logging
@@ -57,10 +58,8 @@ class PublishState(State):
             if not self.my_state_machine.mqtt_client.is_connected:
                 self.my_state_machine.mqtt_client.connect()
             try:
-                self.my_state_machine.mqtt_client.publish(
-                    topic,
-                    payload
-                )
+                # stored images go out as bytes on <topic>/bytes, the packet flags them (R6.6)
+                publish_with_image_bytes(self.my_state_machine.mqtt_client, topic, payload)
                 # sleep(1)
                 logger.info("Successfully published packet %s", topic)
             except Exception as e:
