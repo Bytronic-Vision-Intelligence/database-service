@@ -77,6 +77,7 @@ class DatabaseStateMachine(StateMachine):
             tables[name] = {
                 "columns": list(table.get("columns") or []),
                 "searchable_columns": list(table.get("searchable_columns") or []),
+                "result_columns": list(table.get("result_columns") or []),
             }
         table_name = database["tables"][0]["database_table"]
         headers = tables[table_name]["columns"]

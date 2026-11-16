@@ -6,6 +6,27 @@ from dependencies.mqtt.topic import check_for_messages
 from logging import info
 from json import dumps
 
+def result_rows(search_results, result_columns) -> list:
+    """Values of the configured result columns for each matched row."""
+    if not isinstance(search_results, dict):
+        return []
+    columns = list(result_columns or [])
+    rows = []
+    for row in search_results.values():
+        if not isinstance(row, dict):
+            continue
+        rows.append({column: row.get(column) for column in columns})
+    return rows
+
+
+def search_failure_payload() -> dict:
+    """Message published when a search finds no product or cannot run."""
+    return {
+        "matches_found": 0,
+        "results": [],
+    }
+
+
 class SearchState(State):
     '''A state to control search behaviour for a database'''
     def __init__(self, state_machine, message, state_id = "Search State"):
@@ -32,6 +53,7 @@ class SearchState(State):
         except Exception as e:
             info(f"Error : {self.my_state_machine.service_id} fuzzy search failed: {e}")
             print(f"Error : {self.my_state_machine.service_id} fuzzy search failed: {e}")
+            self._publish_failure()
 
         if results != None:
             self.my_state_machine.change_state(
@@ -41,6 +63,18 @@ class SearchState(State):
 
         from .idle_state import IdleState
         self.my_state_machine.change_state(IdleState(self.my_state_machine))
+
+    def _publish_failure(self):
+        """Tell listeners the product was not found, including when the query errors."""
+        client = getattr(self.my_state_machine, "mqtt_client", None)
+        output = getattr(self.my_state_machine, "service_output", None)
+        topic = getattr(output, "topic", None) if output is not None else None
+        if client is None or not topic:
+            return
+        try:
+            client.publish(topic, dumps(search_failure_payload()))
+        except Exception as publish_error:
+            info(f"Error : failed to publish search failure: {publish_error}")
 
     def _fuzzy_search_database(self,
         client:MQTTClient, 
@@ -81,7 +115,9 @@ class SearchState(State):
             searchable,
             threshold
         )
+        result_columns = list(spec.get("result_columns") or [])
         response["matches_found"]=len(search_results)
+        response["results"] = result_rows(search_results, result_columns)
         client.publish(
             f"{self.my_state_machine.service_output.topic}", 
             dumps(response)

@@ -1,3 +1,4 @@
+import json
 import sys
 from pathlib import Path
 
@@ -31,6 +32,7 @@ class _Machine:
             "sku_tolerances": {
                 "columns": ["sku_id", "region", "Tmax_tolerance"],
                 "searchable_columns": ["sku_id"],
+                "result_columns": ["region", "Tmax_tolerance"],
             }
         }
         self.database = {"indonesia": database}
@@ -65,3 +67,80 @@ def test_a_tolerances_search_publishes_the_tolerance_columns():
 
     assert database.seen == ("sku_tolerances", ["sku_id"], 0)
     assert machine.headers == ["sku_id", "region", "Tmax_tolerance"]
+    payload = json.loads(client.published[0][1])
+    assert payload["matches_found"] == 1
+    assert "error" not in payload
+    assert payload["results"] == [{"region": "V2", "Tmax_tolerance": "[88, 93]"}]
+    assert "components" not in payload
+    assert "required_classes" not in payload
+
+
+def test_a_matched_row_publishes_result_column_values():
+    database = _Database()
+
+    def matched_row(table, message, headers, threshold):
+        database.seen = (table, list(headers), threshold)
+        return {0: {
+            "ProductCode": "101971",
+            "Product": "Cheese gammon",
+            "meat": 1,
+            "cheese": 1,
+            "butter": 0,
+        }}
+
+    database.search = matched_row
+    machine = _Machine(database)
+    machine.tables["sku_tolerances"]["result_columns"] = ["meat", "cheese", "butter"]
+    state = SearchState(machine, {})
+    client = _Client()
+
+    state._fuzzy_search_database(
+        client,
+        {
+            "database_name": "indonesia",
+            "database_table": "sku_tolerances",
+            "ProductCode": "101971",
+        },
+        machine.database,
+        machine.search_headers,
+        0,
+    )
+
+    payload = json.loads(client.published[0][1])
+    assert payload["results"] == [{"meat": 1, "cheese": 1, "butter": 0}]
+    assert payload["matches_found"] == 1
+    assert "components" not in payload
+    assert "required_classes" not in payload
+
+
+def test_no_match_publishes_no_results():
+    database = _Database()
+
+    def no_match(table, message, headers, threshold):
+        database.seen = (table, list(headers), threshold)
+        return {}
+
+    database.search = no_match
+    machine = _Machine(database)
+    state = SearchState(machine, {})
+    client = _Client()
+
+    found = state._fuzzy_search_database(
+        client,
+        {
+            "database_name": "indonesia",
+            "database_table": "sku_tolerances",
+            "sku_id": "missing",
+        },
+        machine.database,
+        machine.search_headers,
+        0,
+    )
+
+    assert found is None
+    payload = json.loads(client.published[0][1])
+    assert payload["matches_found"] == 0
+    assert "error" not in payload
+    assert payload["results"] == []
+    assert "components" not in payload
+    assert "required_classes" not in payload
