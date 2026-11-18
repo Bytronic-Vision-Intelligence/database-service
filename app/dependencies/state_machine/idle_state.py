@@ -1,6 +1,7 @@
 from .base_functions.state import State
 from .search_state import SearchState
 from .write_state import WriteState
+from .insert_state import InsertState
 from .remove_state import RemoveState
 from .update_state import UpdateState
 from dependencies.mqtt.mqtt_functions import *
@@ -28,6 +29,10 @@ class IdleState(State):
             self.my_state_machine.change_state(WriteState(
                 self.my_state_machine, message
             ))
+        if instruction == "insert_row":
+            self.my_state_machine.change_state(InsertState(
+                self.my_state_machine, message
+            ))
         if instruction == "remove_sku":
             self.my_state_machine.change_state(RemoveState(
                 self.my_state_machine, message
@@ -43,9 +48,14 @@ class IdleState(State):
         if isinstance(message, dict) and message.get("database_instruction"):
             return message
         api_request = getattr(self.my_state_machine, "api_request", None)
-        if api_request is None or api_request.queue.empty():
+        if api_request is not None and not api_request.queue.empty():
+            message = check_for_messages(api_request)
+            if isinstance(message, dict) and message.get("database_instruction"):
+                return message
+        results_write = getattr(self.my_state_machine, "results_write", None)
+        if results_write is None or results_write.queue.empty():
             return None
-        message = check_for_messages(api_request)
+        message = check_for_messages(results_write)
         if isinstance(message, dict) and message.get("database_instruction"):
             return message
         return None

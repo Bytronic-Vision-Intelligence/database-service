@@ -1,5 +1,6 @@
 import re
 import sqlite3
+from json import dumps
 
 from .database_actions import DatabaseActions
 
@@ -48,6 +49,34 @@ class SqliteDatabaseActions(DatabaseActions):
             raise ConnectionError(f"Error: '{err}'") from err
         finally:
             cursor.close()
+
+    def insert_row(self, table: str, row: dict, columns: list) -> None:
+        """Append one row. A missing or blank value is stored as NULL."""
+        quoted = ", ".join(f'"{column}"' for column in columns)
+        placeholders = ", ".join("?" for _ in columns)
+        values = [self._cell(row.get(column)) for column in columns]
+        cursor = self.connection.cursor()
+        try:
+            cursor.execute(
+                f'INSERT INTO "{table}" ({quoted}) VALUES ({placeholders})',
+                values,
+            )
+            self.connection.commit()
+        except sqlite3.Error as err:
+            raise ConnectionError(f"Error inserting into {table}: {err}") from err
+        finally:
+            cursor.close()
+
+    @staticmethod
+    def _cell(value):
+        """A blank entry is NULL. A list or object is stored as JSON text."""
+        if value is None:
+            return None
+        if isinstance(value, str):
+            return value.strip() or None
+        if isinstance(value, (list, dict)):
+            return dumps(value)
+        return value
 
     def _search_single_column(self, header, data, table):
         '''creates a search queory for a single column

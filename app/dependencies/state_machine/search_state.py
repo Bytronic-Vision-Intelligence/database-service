@@ -19,11 +19,15 @@ def result_rows(search_results, result_columns) -> list:
     return rows
 
 
-def search_failure_payload() -> dict:
-    """Message published when a search finds no product or cannot run."""
+def search_failure_payload(components=None) -> dict:
+    """Message published when a search finds no product or cannot run.
+
+    ``components`` is every result column, so a miss still names the full catalog.
+    """
     return {
         "matches_found": 0,
         "results": [],
+        "components": list(components or []),
     }
 
 
@@ -72,7 +76,7 @@ class SearchState(State):
         if client is None or not topic:
             return
         try:
-            client.publish(topic, dumps(search_failure_payload()))
+            client.publish(topic, dumps(search_failure_payload(self._component_names())))
         except Exception as publish_error:
             info(f"Error : failed to publish search failure: {publish_error}")
 
@@ -118,6 +122,7 @@ class SearchState(State):
         result_columns = list(spec.get("result_columns") or [])
         response["matches_found"]=len(search_results)
         response["results"] = result_rows(search_results, result_columns)
+        response["components"] = result_columns
         client.publish(
             f"{self.my_state_machine.service_output.topic}", 
             dumps(response)
@@ -126,3 +131,14 @@ class SearchState(State):
         if len(search_results) == 0:return None
 
         return search_results
+
+    def _component_names(self) -> list:
+        """Every configured result column, in table order."""
+        names = []
+        for spec in (getattr(self.my_state_machine, "tables", None) or {}).values():
+            if not isinstance(spec, dict):
+                continue
+            for column in spec.get("result_columns") or []:
+                if column not in names:
+                    names.append(column)
+        return names

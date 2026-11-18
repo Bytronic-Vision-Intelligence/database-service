@@ -14,6 +14,30 @@ def db():
     return actions
 
 
+def test_insert_row_stores_missing_values_as_null(db):
+    columns = [
+        "NAVBatchCode", "ProductCode", "datetime", "colour_camera_result",
+        "failure_reason", "bom_expected", "bom_detected", "bom_missing", "bom_extra",
+    ]
+    quoted = ", ".join(f'"{column}"' for column in columns)
+    db.connection.execute(f"CREATE TABLE results_bom ({quoted})")
+    db.insert_row("results_bom", {
+        "NAVBatchCode": "NB1",
+        "ProductCode": "  ",
+        "datetime": "2026-11-16 10:00:00",
+        "colour_camera_result": "fail",
+        "bom_expected": ["meat", "cheese"],
+        "bom_detected": ["meat"],
+        "bom_missing": ["cheese"],
+    }, columns)
+
+    row = db.connection.execute("SELECT * FROM results_bom").fetchone()
+    assert row == (
+        "NB1", None, "2026-11-16 10:00:00", "fail", None,
+        '["meat", "cheese"]', '["meat"]', '["cheese"]', None,
+    )
+
+
 def test_check_table_exists_distinguishes_present_from_missing(db):
     # main() refuses to start when this returns False, so both branches matter
     assert db.check_table_exists("sku_table") is True

@@ -14,6 +14,7 @@ class DatabaseStateMachine(StateMachine):
         self.database, self.headers, self.search_headers, self.tables = self.__setup_database(config)
         self.ui_request = self.__get_topic(self.topics,"ui_request")
         self.api_request = self.__get_topic(self.topics, "api_request")
+        self.results_write = self.__get_topic(self.topics, "results_write")
         self.service_output = self.__get_topic(self.topics, "database_output")
         self.blocking_subscribers = self.__get_blocking_subscribers(self.topics)
         self.state = IdleState(self)
@@ -83,9 +84,10 @@ class DatabaseStateMachine(StateMachine):
         headers = tables[table_name]["columns"]
         search_headers = tables[table_name]["searchable_columns"]
         print(headers)
-        if not db[database["database_name"]].check_table_exists(table_name):
+        actions = db[database["database_name"]]
+        if not actions.check_table_exists(table_name):
             raise ConnectionError(f"Error : Could not connect to table {table_name}")
-        db[database["database_name"]].set_database_map(table_name)
+        actions.set_database_map(table_name)
         db["threshold"]=database.get("search_threshold",0)
         return db, headers, search_headers, tables
 

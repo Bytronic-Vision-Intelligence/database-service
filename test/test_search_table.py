@@ -71,7 +71,7 @@ def test_a_tolerances_search_publishes_the_tolerance_columns():
     assert payload["matches_found"] == 1
     assert "error" not in payload
     assert payload["results"] == [{"region": "V2", "Tmax_tolerance": "[88, 93]"}]
-    assert "components" not in payload
+    assert payload["components"] == ["region", "Tmax_tolerance"]
     assert "required_classes" not in payload
 
 
@@ -109,7 +109,7 @@ def test_a_matched_row_publishes_result_column_values():
     payload = json.loads(client.published[0][1])
     assert payload["results"] == [{"meat": 1, "cheese": 1, "butter": 0}]
     assert payload["matches_found"] == 1
-    assert "components" not in payload
+    assert payload["components"] == ["meat", "cheese", "butter"]
     assert "required_classes" not in payload
 
 
@@ -142,5 +142,5 @@ def test_no_match_publishes_no_results():
     assert payload["matches_found"] == 0
     assert "error" not in payload
     assert payload["results"] == []
-    assert "components" not in payload
+    assert payload["components"] == ["region", "Tmax_tolerance"]
     assert "required_classes" not in payload
