@@ -1,6 +1,7 @@
 from queue import Queue, Empty
 from .image_bytes_store_class import ImageBytesStoreClass
 from .mqtt_functions import start_subscribe_thread
+from .new_camera_images_class import LEGACY_FORMAT, NEW_FORMAT, NewCameraImageReceiverClass
 from json import loads
 from time import monotonic
 import logging
@@ -26,11 +27,19 @@ class Topic():
         self.wait_in_search = details.get("wait_in_search", True)
         if not isinstance(self.wait_in_search, bool):
             raise ValueError(f"Error : wait_in_search for topic {self.name} must be true or false")
+        #: "legacy" (default): the old camera-service's JSON packet; "new": camera-service-new's
+        #: images (shared-memory notice or binary frame), encoded here to the stored format
+        self.camera_format = details.get("camera_format", LEGACY_FORMAT)
+        if self.camera_format not in (LEGACY_FORMAT, NEW_FORMAT):
+            raise ValueError(f"Error : camera_format for topic {self.name} must be {LEGACY_FORMAT} or {NEW_FORMAT}")
+        self.new_images = None
         if self.is_subscribe:
             self.__create_listener()
 
     def __create_listener(self):
         '''creates a listener thread and queue'''
+        if self.camera_format == NEW_FORMAT:
+            self.new_images = NewCameraImageReceiverClass(self.topic, self.name, self.image_bytes, self.queue)
         self.thread = start_subscribe_thread(
             self.broker["mqtt_ip"], 
             self.broker["mqtt_port"], 
@@ -38,6 +47,7 @@ class Topic():
             self.queue,
             None,
             image_bytes=self.image_bytes,
+            new_images=self.new_images,
         )
 
     def attach_image(self, message):

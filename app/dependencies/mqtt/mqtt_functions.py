@@ -3,12 +3,14 @@ from queue import Queue
 
 from mqtt_client import MQTTClient, MQTTConfig
 from .image_bytes_store_class import ImageBytesStoreClass, bytes_topic_for
+from .new_camera_images_class import NewCameraImageReceiverClass
 import logging
 
 logger = logging.getLogger(__name__)
 
 def subscribe_listener(ip: str, port: int, trigger_topic: str, result_queue: Queue, stop_event: threading.Event,
-                       image_bytes: "ImageBytesStoreClass | None" = None):
+                       image_bytes: "ImageBytesStoreClass | None" = None,
+                       new_images: "NewCameraImageReceiverClass | None" = None):
     """Connect to a broker and feed every message on `trigger_topic` into a queue.
 
     Args:
@@ -19,6 +21,9 @@ def subscribe_listener(ip: str, port: int, trigger_topic: str, result_queue: Que
         stop_event: shared shutdown signal (reserved; the client owns its loop).
         image_bytes: when given, image bytes on `<trigger_topic>/bytes` are filed here
             (camera-service publish_bytes); the main thread pairs them with their JSON packet.
+        new_images: when given (camera_format: new), the topic carries camera-service-new images
+            (shared-memory notice or binary frame, possibly chunked); this receiver reads them and
+            fills the queue and image_bytes from its encoder instead.
     """
     config = MQTTConfig(host=ip, port=port)
     client = MQTTClient(config)
@@ -29,13 +34,18 @@ def subscribe_listener(ip: str, port: int, trigger_topic: str, result_queue: Que
         logger.debug("Request received on %s", topic)
         result_queue.put(payload)
 
+    if new_images is not None:
+        client.subscribe(trigger_topic, new_images.on_message)
+        client.subscribe(trigger_topic.rstrip("/") + "/+", new_images.on_message)   # chunk trail
+        return
     client.subscribe(trigger_topic, _on_message)
     bytes_topic = bytes_topic_for(trigger_topic) if image_bytes is not None else None
     if bytes_topic:
         client.subscribe(bytes_topic, lambda _topic, payload: image_bytes.put(payload))
 
 def start_subscribe_thread(ip: str, port: int, topic: str, queue: Queue, stop_event: threading.Event,
-                           image_bytes: "ImageBytesStoreClass | None" = None) -> threading.Thread:
+                           image_bytes: "ImageBytesStoreClass | None" = None,
+                           new_images: "NewCameraImageReceiverClass | None" = None) -> threading.Thread:
     """Run `subscribe_listener` on a daemon thread.
 
     Args:
@@ -49,7 +59,7 @@ def start_subscribe_thread(ip: str, port: int, topic: str, queue: Queue, stop_ev
     """
     thread = threading.Thread(
         target=subscribe_listener,
-        args=(ip, port, topic, queue, stop_event, image_bytes),
+        args=(ip, port, topic, queue, stop_event, image_bytes, new_images),
         daemon=True,
     )
     thread.start()
