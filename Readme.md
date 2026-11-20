@@ -53,6 +53,37 @@ measurements and images with the same `message_id` and discards older ones, so
 a cycle never uses data captured for an earlier instruction. Without one it
 uses the next message on each topic, as before.
 
+## Images from camera-service-new
+
+By default an image topic reads the old camera-service's JSON packet (with
+`<topic>/bytes` when it publishes bytes). Add `camera_format: new` to an image
+topic (`depth_data`, `colour_data`) to read camera-service-new instead:
+
+```yaml
+    - name: colour_data
+      topic: project/camera/colour_1/image
+      is_subscribe: true
+      is_trigger: false
+      wait_in_search: false
+      camera_format: new
+```
+
+The topic then carries either a JSON image notice naming a shared-memory slot
+(`publish.image_transport: shared_memory`) or a binary frame, possibly a chunk
+trail on `<topic>/<n>` (`mqtt`); the service handles both. It copies the image
+the moment it arrives, because it never acknowledges the camera's slots (the
+analysis services do) and an unacknowledged slot is reclaimed after the
+camera's `shared_memory_reclaim_ms`. A notice it cannot read (pool gone, image
+overwritten) is logged as a warning and treated as an image that never came, so
+the usual wait times out.
+
+The raw pixels are encoded on a separate thread, so neither a search nor the
+next instruction waits for it, and stored in the same BLOB format as before: 8-bit
+pixels (`bgr8`, `mono8`) as JPEG at OpenCV's default quality, 16-bit pixels
+(`mono16`) as a lossless 16-bit PNG, each in a single strip. The 16-bit depth
+values are the LJ-S counts (0 = no reading), not millimetres. Pairing with the
+instruction is by `message_id`, which the new camera copies from its trigger.
+
 ## MySQL
 
 Only SQLite works. `MysqlDatabaseActions` exists but cannot be used yet: it is

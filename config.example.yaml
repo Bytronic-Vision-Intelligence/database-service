@@ -38,11 +38,19 @@ mqtt:
       is_subscribe: true
       is_trigger: false
       # wait_in_search: false
+      # camera_format: new      # camera-service-new (see below); leave out for the old camera-service
     - name: colour_data
       topic: project/camera/colour_1/image
       is_subscribe: true
       is_trigger: false
       # wait_in_search: false
+      # camera_format: new
+    # camera_format: new (per image topic; default legacy) reads the image from camera-service-new:
+    # a shared-memory image notice or a binary frame (chunked or not) on the topic, copied the
+    # moment it arrives (this service never acknowledges the camera's slots) and encoded off the
+    # instruction cycle to what is stored today: 8-bit pixels as JPEG, 16-bit pixels as 16-bit
+    # PNG. Depth is then raw LJ-S counts, not millimetres. The camera's message_id must be the
+    # instruction's, as now.
 
 service:
   database:
