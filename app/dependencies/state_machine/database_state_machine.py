@@ -3,6 +3,7 @@ from .idle_state import IdleState
 from dependencies.mqtt.topic import Topic
 from dependencies.mqtt.mqtt_functions import MQTTConfig, MQTTClient
 from dependencies.database_actions.sqlite_database_actions import SqliteDatabaseActions
+from dependencies.retention import Retention
 
 class DatabaseStateMachine(StateMachine):
     '''A state machine to control database functions'''
@@ -12,6 +13,7 @@ class DatabaseStateMachine(StateMachine):
         self.mqtt_client = self.__create_mqtt_client(config)
         self.topics = self.__create_topic_listeners(config)
         self.database, self.headers, self.search_headers = self.__setup_database(config)
+        self.retention = self.__setup_retention(config, self.database)
         self.ui_request = self.__get_topic(self.topics,"hmi_request")
         self.service_output = self.__get_topic(self.topics, "database_output")
         self.blocking_subscribers = self.__get_blocking_subscribers(self.topics)
@@ -77,6 +79,18 @@ class DatabaseStateMachine(StateMachine):
         db[database["database_name"]].set_database_map(table_name)
         db["threshold"]=database.get("search_threshold",0)        
         return db, headers, search_headers
+
+    @staticmethod
+    def __setup_retention(config:dict, db:dict):
+        '''the table's retention (old rows deleted, see dependencies/retention.py), or None when
+        the table has no retention_days'''
+        database = config.get("service").get("database")
+        table = database["tables"][0]
+        retention = Retention.from_table_config(db[database["database_name"]], table)
+        if retention:
+            print(f"Info : keeping {retention.days:g} days of {retention.table} "
+                  f"(by {retention.column}, checked every {retention.check_s / 3600:g} h)", flush=True)
+        return retention
 
     @staticmethod
     def __get_topic(topic_dict:dict, topic_name:str)-> Topic:

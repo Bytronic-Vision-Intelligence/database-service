@@ -3,19 +3,62 @@ import sqlite3
 
 from .database_actions import DatabaseActions
 
+# Several database-service instances can write one SQLite file (Dunbia Line 4: seal_width_results
+# and thermal_tray_results in dunbia_seal.db). sqlite3's default 5 s wait for the other writer
+# ran out on site (2026-11-23 "database is locked" -> the service exited), so wait longer, and use
+# WAL so a reader never blocks a writer.
+BUSY_TIMEOUT_S = 30
+
+
 class SqliteDatabaseActions(DatabaseActions):
     def __init__(self, database_location):
         self.database_name = database_location
         self.connection = self._connect(database_location)
+        self._indexed = set()   # (table, column) pairs given an index for check_exists
 
     def _connect(self, database_location):
         '''Overrides the base connect class with sqlite commands for local database functionality'''
         connection = None
         try:
-            connection = sqlite3.connect(database_location)
+            connection = sqlite3.connect(database_location, timeout=BUSY_TIMEOUT_S)
+            connection.execute("PRAGMA journal_mode=WAL;")
         except Exception as e:
             raise ConnectionError(f"Unable to connect to database: {e}")
         return connection
+
+    def _ensure_index(self, table, header):
+        '''check_exists searches one column on every write; without an index that is a scan of
+        the whole table, slower as the table grows and holding the file the whole time.'''
+        if (table, header) in self._indexed:
+            return
+        if not all(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name) for name in (table, header)):
+            return
+        try:
+            # an index that already starts with this column (e.g. made by hand on site) will do
+            indexes = self.connection.execute(f"PRAGMA index_list({table});").fetchall()
+            covered = any(
+                (self.connection.execute(f"PRAGMA index_info({index[1]});").fetchall() or [(0, 0, None)])[0][2]
+                == header for index in indexes)
+            if not covered:
+                self.connection.execute(f"CREATE INDEX IF NOT EXISTS idx_{table}_{header} ON {table} ({header});")
+                self.connection.commit()
+            self._indexed.add((table, header))
+        except sqlite3.Error as err:   # no such table yet, ...: search without it, try again next time
+            print(f"Warning: no index on {table}.{header}: {err}", flush=True)
+
+    def delete_older_than(self, table, column, cutoff, limit):
+        '''Deletes up to ``limit`` rows of ``table`` whose ``column`` (a sortable time text) is
+        before ``cutoff``. Returns the rows deleted (fewer than ``limit``: none older left).
+        Rows with no time (NULL) are kept.'''
+        if not all(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name) for name in (table, column)):
+            raise ValueError(f"bad table / column name: {table!r}, {column!r}")
+        self._ensure_index(table, column)
+        cursor = self.connection.execute(
+            f"DELETE FROM {table} WHERE rowid IN "
+            f"(SELECT rowid FROM {table} WHERE {column} < ? LIMIT ?);", (cutoff, int(limit)))
+        self.connection.commit()
+        removed = cursor.rowcount
+        return removed
 
     def set_database_map(self, table):
         '''simple setter that sets the database map
@@ -58,6 +101,7 @@ class SqliteDatabaseActions(DatabaseActions):
         Returns:
             a string query
         '''
+        self._ensure_index(table, header)
         query = f"SELECT * FROM {table} WHERE ({header}) = (?);"
         parameters = data
         return query, parameters

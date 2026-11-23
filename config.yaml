@@ -29,6 +29,11 @@ service:
     search_threshold: 200
     tables:
     - database_table: test_table
+      # optional: delete rows older than this many days (app/dependencies/retention.py);
+      # unset = keep everything
+      # retention_days: 90
+      # retention_column: date_time   # the row's time, "YYYY-MM-DD HH:MM:SS[.ffffff]" (default)
+      # retention_check_hours: 6      # how often to check (default 6; also at start-up)
       columns:
       - id
       - depth

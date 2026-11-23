@@ -15,6 +15,8 @@ class IdleState(State):
         '''Waits for a message to be received from the UI, then switches to the appropriate
         state based on the given command found under the database_instruction key'''
         self.__mqtt_watchdog()
+        retention = getattr(self.my_state_machine, "retention", None)
+        if retention: retention.tick()   # old rows, a batch at a time when a check is due
         message = check_for_messages(self.my_state_machine.ui_request)
         instruction = message.get("database_instruction")
         if instruction == None: return

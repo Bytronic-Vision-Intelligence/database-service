@@ -1,7 +1,12 @@
-from queue import Queue
+from queue import Queue, Empty
 from .mqtt_functions import start_subscribe_thread
 from json import loads
 from logging import info
+
+# How long the idle loop waits on a trigger topic per check. A get_nowait() here made the loop
+# spin a full CPU core with nothing to do (site, 2026-11-17); a short blocking wait idles it
+# without delaying a trigger (get returns as soon as one arrives).
+TRIGGER_WAIT_S = 0.05
 
 class Topic():
     '''a class to host topics and their associated information making
@@ -50,8 +55,10 @@ def check_for_messages(topic:Topic):
             if e != KeyError: info(f"error occured when checking for trigger {e}")
     
     try:
-        message = loads(topic.queue.get_nowait())
+        message = loads(topic.queue.get(block=True, timeout=TRIGGER_WAIT_S))
+    except Empty:
+        pass
     except Exception as e:
-        if e != KeyError: info(f"error occured when checking for trigger {e}")
+        info(f"error occured when checking for trigger {e}")
 
     return message
