@@ -84,6 +84,13 @@ pixels (`bgr8`, `mono8`) as JPEG at OpenCV's default quality, 16-bit pixels
 values are the LJ-S counts (0 = no reading), not millimetres. Pairing with the
 instruction is by `message_id`, which the new camera copies from its trigger.
 
+To record what the stored values mean, add a `<topic name>_units` column (for
+example `depth_data_units TEXT`) to the table and to `columns`. When the camera
+sends its height scale with the image (`depth_counts`), that scale is stored there
+as JSON text, `{"zero": 32768, "mm_per_count": 0.0102}`: mm = (count - zero) *
+mm_per_count. Images without a scale leave it empty. Without the column nothing
+changes.
+
 ## MySQL
 
 Only SQLite works. `MysqlDatabaseActions` exists but cannot be used yet: it is

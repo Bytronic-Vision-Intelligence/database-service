@@ -12,7 +12,7 @@ import pytest
 from app.dependencies.image_storage_functions import image_to_storage
 from app.dependencies.mqtt.binary_image_packet_class import BinaryImagePacketClass
 from app.dependencies.mqtt.image_frame import pack_frame
-from app.dependencies.mqtt.new_camera_images_class import NewCameraImageReceiverClass, encode_pixels
+from app.dependencies.mqtt.new_camera_images_class import NewCameraImageReceiverClass, encode_pixels, units_of
 from app.dependencies.mqtt.topic import Topic, check_for_matching_message
 
 IMAGE_TOPIC = "site/camera/colour_1/image"
@@ -195,3 +195,43 @@ def test_without_camera_format_a_topic_is_legacy_and_has_no_new_receiver():
 def test_an_unknown_camera_format_is_refused():
     with pytest.raises(ValueError, match="camera_format"):
         _topic(camera_format="newest")
+
+
+# ---- units ---------------------------------------------------------------------
+
+SCALE = {"zero": 32768, "mm_per_count": 0.0102}
+
+
+def _depth_topic():
+    return Topic({"mqtt_ip": "unused", "mqtt_port": 0},
+                 {"name": "depth_data", "topic": IMAGE_TOPIC, "is_subscribe": False,
+                  "is_trigger": False, "timout": 1.0, "camera_format": "new"})
+
+
+def test_a_depth_image_with_a_scale_carries_it_as_its_units():
+    topic = _depth_topic()
+    depth = _depth()
+    receiver = NewCameraImageReceiverClass(IMAGE_TOPIC, topic.name, topic.image_bytes, topic.queue)
+
+    receiver.on_message(IMAGE_TOPIC, pack_frame({**_header(depth, "m9", "mono16"), "depth_counts": SCALE}, depth.tobytes()))
+    _wait_encoded(topic)
+
+    message = check_for_matching_message(topic, "m9")
+    assert json.loads(message["depth_data_units"]) == SCALE
+
+
+def test_an_image_without_a_scale_has_no_units_key():
+    topic = _depth_topic()
+    depth = _depth()
+    receiver = NewCameraImageReceiverClass(IMAGE_TOPIC, topic.name, topic.image_bytes, topic.queue)
+
+    receiver.on_message(IMAGE_TOPIC, pack_frame(_header(depth, "m10", "mono16"), depth.tobytes()))
+    _wait_encoded(topic)
+
+    assert "depth_data_units" not in check_for_matching_message(topic, "m10")
+
+
+@pytest.mark.parametrize("bad", [{"zero": 32768}, "0.0102", {"zero": True, "mm_per_count": 0.01}])
+def test_a_malformed_scale_stores_no_units_and_warns(caplog, bad):
+    assert units_of({"message_id": "m11", "depth_counts": bad}) is None
+    assert "units not stored" in caplog.text
