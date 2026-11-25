@@ -92,6 +92,8 @@ class SearchState(State):
             db.get("result_columns")
         )
         response["matches_found"]=len(search_results)
+        # which press this answers, so a "nothing found" can be matched to the press that asked
+        response["message_id"]=message.get("message_id")
         client.publish(
             f"{self.my_state_machine.service_output.topic}", 
             dumps(response)

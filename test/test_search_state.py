@@ -1,5 +1,6 @@
 """SearchState: a search whose measurements never arrived is skipped with a clear message."""
 
+import json
 import logging
 import sys
 from pathlib import Path
@@ -39,4 +40,19 @@ def test_a_search_without_measurements_is_skipped_naming_what_is_missing(caplog)
     errors = [r.getMessage() for r in caplog.records if r.levelno == logging.ERROR]
     assert errors == ["Search for instruction uid-7 skipped: no depth, radius received"]
     assert machine.published == []
+    assert [type(s) for s in machine.states] == [IdleState]
+
+
+def test_a_search_that_finds_nothing_says_so_with_the_press_message_id():
+    machine = _Machine()
+    sent = []
+    machine.mqtt_client = SimpleNamespace(publish=lambda topic, payload: sent.append(json.loads(payload)))
+    machine.service_output = SimpleNamespace(topic="site/database/search/matching_sku")
+    machine.database = {"threshold": 2.5, "test_database": SimpleNamespace(search=lambda *args: {})}
+    message = {"database_instruction": "search", "message_id": "uid-8", "database_name": "test_database",
+               "database_table": "test_table", "depth": 22.4, "perimeter": 700.0, "radius": 110.0}
+
+    SearchState(machine, message).tick()
+
+    assert sent == [{"matches_found": 0, "message_id": "uid-8"}]
     assert [type(s) for s in machine.states] == [IdleState]
