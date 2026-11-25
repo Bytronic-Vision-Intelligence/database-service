@@ -64,13 +64,15 @@ service:
     #   search_threshold: one percentage applied to every searchable column.
     #   search_tolerances: a tolerance per searchable column, which wins over
     #     search_threshold. Every searchable column needs an entry, either
-    #     {absolute: n} in the column's own units or {percent: n} of the
-    #     measured value.
+    #     {absolute: n} in the column's own units, {percent: n} of the
+    #     measured value, or {exact: true} for a column that must be equal
+    #     (text such as the method a depth was measured with).
     search_threshold: 2.5
     # search_tolerances:
     #   depth: {absolute: 2}
     #   perimeter: {percent: 2.5}
     #   radius: {percent: 2.5}
+    #   depth_method: {exact: true}   # only offer references measured the same way
 
     # With a tolerance, return at most this many rows, nearest first. Without
     # it, every row within tolerance is returned (still nearest first).

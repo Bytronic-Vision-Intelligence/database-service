@@ -116,16 +116,17 @@ class SqliteDatabaseActions(DatabaseActions):
         if any(not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", field) for field in fields):
             raise ValueError("Invalid database column name")
 
-        conditions = [
-            f"ABS({field} - ?) <= ?"
-            for field in fields
-        ]
+        # {exact: true} columns (e.g. the method a measurement was taken with) must be equal; the
+        # others match within their tolerance
+        exact = [field for field in fields if self._is_exact(field, threshold)]
+        ranged = [field for field in fields if field not in exact]
+        conditions = [f"ABS({field} - ?) <= ?" for field in ranged] + [f"{field} = ?" for field in exact]
 
-        tolerances = [max(self._tolerance(field, terms[field], threshold), 1e-9) for field in fields]
+        tolerances = [max(self._tolerance(field, terms[field], threshold), 1e-9) for field in ranged]
         # nearest first: each column's distance as a share of its tolerance, summed. Object-matching
         # reads only the first match_count results, so row order would drop a close plate stored
         # late (SKU 67 was 11th of 15 in its size group and never reached the matcher).
-        closeness = " + ".join(f"ABS({field} - ?) / ?" for field in fields)
+        closeness = " + ".join(f"ABS({field} - ?) / ?" for field in ranged) or "rowid"
         select = self._select_list(result_columns)
         query = f"""
             SELECT {select}
@@ -134,11 +135,12 @@ class SqliteDatabaseActions(DatabaseActions):
             ORDER BY {closeness}
         """.strip()
 
-        parameters = tuple(
+        closeness_parameters = tuple(
             value
-            for field, tolerance in zip(fields, tolerances)
+            for field, tolerance in zip(ranged, tolerances)
             for value in (terms[field], tolerance)
-        ) * 2
+        )
+        parameters = closeness_parameters + tuple(terms[field] for field in exact) + closeness_parameters
         if max_results:
             # two steps: pick the nearest rows by their measurements alone, which the search index
             # covers, then read only those rows. Reading SELECT * for every row in tolerance reads
@@ -155,7 +157,7 @@ class SqliteDatabaseActions(DatabaseActions):
             )
             ORDER BY {closeness}
             """.strip()
-            parameters += (int(max_results),) + parameters[len(parameters) // 2:]
+            parameters += (int(max_results),) + closeness_parameters
 
         return query, parameters
 
@@ -203,15 +205,25 @@ class SqliteDatabaseActions(DatabaseActions):
         '''
         if isinstance(threshold, dict):
             spec = threshold.get(field)
-            if not isinstance(spec, dict) or len(spec) != 1 or not set(spec) <= {"absolute", "percent"}:
-                raise ValueError(f"search_tolerances.{field} must be {{absolute: n}} or {{percent: n}}, not {spec!r}")
+            if not isinstance(spec, dict) or len(spec) != 1 or not set(spec) <= {"absolute", "percent", "exact"}:
+                raise ValueError(f"search_tolerances.{field} must be {{absolute: n}}, {{percent: n}} or {{exact: true}}, not {spec!r}")
             (unit, amount), = spec.items()
+            if unit == "exact":
+                if amount is not True:
+                    raise ValueError(f"search_tolerances.{field}.exact must be true, not {amount!r}")
+                return 0.0
             tolerance = float(amount) if unit == "absolute" else abs(float(value)) * float(amount) / 100
         else:
             tolerance = abs(float(value)) * float(threshold) / 100
         if tolerance < 0:
             raise ValueError("Threshold must be non-negative")
         return tolerance
+
+    @staticmethod
+    def _is_exact(field:str, threshold) -> bool:
+        '''True for a column searched by equality ({exact: true}): text such as the method the
+        measurement was taken with, where "near" has no meaning'''
+        return isinstance(threshold, dict) and threshold.get(field) == {"exact": True}
 
     def create_table(self, table_name:str, database_columns:dict):
         '''Creates a table within a given database - non functioning, add chore to fix this
