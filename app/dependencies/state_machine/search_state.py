@@ -19,16 +19,20 @@ def result_rows(search_results, result_columns) -> list:
     return rows
 
 
-def search_failure_payload(components=None) -> dict:
+def search_failure_payload(components=None, table=None) -> dict:
     """Message published when a search finds no product or cannot run.
 
     ``components`` is every result column, so a miss still names the full catalog.
+    ``table`` is the table that was searched, when the request named one.
     """
-    return {
+    payload = {
         "matches_found": 0,
         "results": [],
         "components": list(components or []),
     }
+    if table:
+        payload["database_table"] = str(table)
+    return payload
 
 
 class SearchState(State):
@@ -75,8 +79,11 @@ class SearchState(State):
         topic = getattr(output, "topic", None) if output is not None else None
         if client is None or not topic:
             return
+        table = ""
+        if isinstance(self.message, dict):
+            table = str(self.message.get("database_table") or "")
         try:
-            client.publish(topic, dumps(search_failure_payload(self._component_names())))
+            client.publish(topic, dumps(search_failure_payload(self._component_names(), table)))
         except Exception as publish_error:
             info(f"Error : failed to publish search failure: {publish_error}")
 
@@ -126,6 +133,7 @@ class SearchState(State):
             threshold
         )
         result_columns = list((spec or {}).get("result_columns") or [])
+        response["database_table"] = table_name
         response["matches_found"]=len(search_results)
         response["results"] = result_rows(search_results, result_columns)
         response["components"] = result_columns
