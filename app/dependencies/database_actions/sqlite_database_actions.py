@@ -109,7 +109,8 @@ class SqliteDatabaseActions(DatabaseActions):
         if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", database_table):
             raise ValueError("Invalid database table name")
         if not fields:
-            raise ValueError("No data fields supplied")
+            # A table with no searchable column is one shared row, returned whole.
+            return f"SELECT * FROM {database_table}", ()
         if any(not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", field) for field in fields):
             raise ValueError("Invalid database column name")
 

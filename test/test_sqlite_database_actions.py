@@ -50,6 +50,13 @@ def test_set_database_map_reads_column_names_in_order(db):
     assert db.database_map == ["id", "diameter", "area"]
 
 
+def test_construct_search_query_returns_every_row_when_nothing_is_searchable(db):
+    query, parameters = db._construct_search_query({}, "sku_table", [])
+
+    assert query == "SELECT * FROM sku_table"
+    assert parameters == ()
+
+
 def test_construct_search_query_drops_control_keys_and_nulls(db):
     terms = {
         "command": "search_phrase",

@@ -104,9 +104,15 @@ class SearchState(State):
         table_name = message.get("database_table")
         if table_name == None: raise ValueError(f"Error : table name cannot be None")
 
-        spec = (getattr(self.my_state_machine, "tables", None) or {}).get(table_name) or {}
-        columns = list(spec.get("columns") or self.my_state_machine.headers or [])
-        searchable = list(spec.get("searchable_columns") or headers or [])
+        known = getattr(self.my_state_machine, "tables", None) or {}
+        spec = known.get(table_name) if isinstance(known, dict) else None
+        if isinstance(spec, dict):
+            columns = list(spec.get("columns") or [])
+            # An empty searchable list is deliberate: return every row.
+            searchable = list(spec.get("searchable_columns") or [])
+        else:
+            columns = list(self.my_state_machine.headers or [])
+            searchable = list(headers or [])
         db[database_name].set_database_map(table_name)
         if not columns:
             columns = list(db[database_name].database_map)
@@ -119,7 +125,7 @@ class SearchState(State):
             searchable,
             threshold
         )
-        result_columns = list(spec.get("result_columns") or [])
+        result_columns = list((spec or {}).get("result_columns") or [])
         response["matches_found"]=len(search_results)
         response["results"] = result_rows(search_results, result_columns)
         response["components"] = result_columns
