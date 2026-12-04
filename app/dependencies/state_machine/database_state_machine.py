@@ -3,6 +3,7 @@ from .idle_state import IdleState
 from dependencies.mqtt.topic import Topic
 from dependencies.mqtt.mqtt_functions import MQTTConfig, MQTTClient
 from dependencies.database_actions.sqlite_database_actions import SqliteDatabaseActions
+from dependencies.database_actions.profile_match import parse_profile_match
 import logging
 
 logger = logging.getLogger(__name__)
@@ -106,6 +107,17 @@ class DatabaseStateMachine(StateMachine):
             if unknown:
                 raise ValueError(f"Error : result_columns {unknown} are not columns of {table_name}")
         db["result_columns"]=result_columns
+        # opt-in: compare radial depth profiles after the search (database_actions.profile_match)
+        db["profile_match"]=parse_profile_match(database.get("profile_match"), db[database["database_name"]].database_map)
+        db["profile_columns"]=None
+        db["profile_drop"]=()
+        if db["profile_match"] is not None and result_columns is not None:
+            # the comparison needs both columns; ones the results would not carry are read, then dropped
+            needed = [db["profile_match"]["column"], db["profile_match"]["radius_column"]]
+            chosen = [str(column).lower() for column in result_columns]
+            extra = [column for column in needed if column.lower() not in chosen]
+            db["profile_columns"]=result_columns + extra
+            db["profile_drop"]=tuple(extra)
         return db, headers, search_headers
 
     @staticmethod

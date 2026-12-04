@@ -2,6 +2,7 @@ from .base_functions.state import State
 from .publish_state import PublishState
 from dependencies.mqtt.mqtt_functions import MQTTClient
 from dependencies.database_actions.sqlite_database_actions import SqliteDatabaseActions
+from dependencies.database_actions.profile_match import filter_by_profile
 from dependencies.mqtt.topic import check_for_matching_message, discard_waiting
 from json import dumps
 import logging
@@ -84,13 +85,28 @@ class SearchState(State):
         table_name = message.get("database_table")
         if table_name == None: raise ValueError(f"Error : table name cannot be None")
         
-        search_results = db[database_name].search(
-            table_name,
-            message,headers,
-            threshold,
-            db.get("max_results"),
-            db.get("result_columns")
-        )
+        profile_match = db.get("profile_match")
+        if profile_match is None:
+            search_results = db[database_name].search(
+                table_name,
+                message,headers,
+                threshold,
+                db.get("max_results"),
+                db.get("result_columns")
+            )
+        else:
+            # every result within tolerance, so references the profile leaves out do not shorten the
+            # list below max_results; filter_by_profile then keeps the nearest max_results
+            search_results = db[database_name].search(
+                table_name,
+                message,headers,
+                threshold,
+                None,
+                db.get("profile_columns") or db.get("result_columns")
+            )
+            search_results = filter_by_profile(
+                search_results, message, profile_match, db.get("max_results"), db.get("profile_drop", ())
+            )
         response["matches_found"]=len(search_results)
         # which press this answers, so a "nothing found" can be matched to the press that asked
         response["message_id"]=message.get("message_id")

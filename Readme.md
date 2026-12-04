@@ -42,11 +42,49 @@ The configured table must already exist when the service starts.
 | `search_threshold: n` | each column may differ by `n` percent of the measured value |
 | `search_tolerances: {column: {absolute: n} \| {percent: n} \| {exact: true}}` | a tolerance per column, which wins over `search_threshold`; `absolute` is in the column's own units. `exact: true` makes the column match only an equal value (for text, such as the method a depth was measured with); exact columns do not affect the nearest-first order. Every searchable column needs an entry; a bad entry stops the service at start-up. |
 | `max_results: n` | with a tolerance, return only the nearest `n` rows, and read the stored images of those rows only |
+| `profile_match: {...}` | off when absent. After the search, leave out references whose radial depth profile differs from the live one; see below |
 
 With a tolerance, results always come back nearest first: each column's
 distance as a share of its tolerance, summed. The service also creates an
 index on the searchable columns at start-up (`idx_<table>_search`), so a search
 does not read every row's stored images.
+
+### Radial profile match (`profile_match`)
+
+Two parts of near-equal height and outline can differ in the shape of their
+well and rim, which the searchable columns cannot show. depth-analysis-service
+can publish the part's median height in 2 mm rings round its centre
+(`image_options.depth_profile`, JSON text in the `depth_profile` key). With
+`profile_match` set, the table needs a TEXT column for it, listed in `columns`
+so that Add New Part stores it. Each search then:
+
+1. reads every row within tolerance (not only the nearest `max_results`), with
+   the profile and radius columns even when `result_columns` leaves them out;
+2. compares each row's stored profile with the live one: the RMS height
+   difference over the rings both have, out to `edge_mm` inside the smaller
+   radius, after removing the median difference (`remove_offset`), so only
+   the shape counts;
+3. leaves out the rows further than `max_rms_mm`, keeps the nearest
+   `max_results` of the rest, and drops the columns that were read only for
+   the comparison.
+
+A row with no stored profile, a search message with no live profile, or fewer
+than `min_rings` rings in common is not filtered, so references stored before
+profiles were turned on are still offered.
+
+```yaml
+profile_match:
+  column: depth_profile      # stored column, and the key of the live profile in the search message
+  radius_column: radius
+  max_rms_mm: 0.6            # Churchill: a moved part repeats to 0.12-0.25 mm; WH VPOB / APR AB6 differ by 1.15
+  edge_mm: 6.0
+  ring_mm: 2.0               # must equal depth-analysis-service's depth_profile.ring_mm
+  min_rings: 5
+  remove_offset: true
+```
+
+`profile_match: true` takes those defaults. A bad setting, or a column the
+table lacks, stops the service at start-up.
 
 If an instruction carries a `message_id`, the service waits for the
 measurements and images with the same `message_id` and discards older ones, so
