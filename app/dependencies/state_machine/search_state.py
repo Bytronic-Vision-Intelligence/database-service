@@ -107,6 +107,15 @@ class SearchState(State):
             search_results = filter_by_profile(
                 search_results, message, profile_match, db.get("max_results"), db.get("profile_drop", ())
             )
+        max_results = db.get("max_results")
+        if max_results and len(search_results) >= max_results:
+            # a full list can hide the right part: at Churchill (2026-12-02) trials 70, 71 and 126 matched
+            # 14-23 references by size and the right one ranked 9th or 10th, so colour showed nothing
+            logger.warning(
+                "Search for instruction %s filled max_results (%d): more references may fit, and the right "
+                "one may have been left out; narrower tolerances or profile_match shorten the list",
+                message.get("message_id"), max_results,
+            )
         response["matches_found"]=len(search_results)
         # which press this answers, so a "nothing found" can be matched to the press that asked
         response["message_id"]=message.get("message_id")

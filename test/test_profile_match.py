@@ -203,3 +203,20 @@ def test_start_up_adds_the_columns_the_comparison_needs(tmp_path):
 def test_start_up_refuses_a_profile_column_the_table_lacks(tmp_path):
     with pytest.raises(ValueError):
         _setup(tmp_path, {"column": "shape"}, None)
+
+
+# --- a full list is warned about ---------------------------------------------------------------------
+
+def test_a_search_that_fills_max_results_is_warned_about(database, caplog):
+    _search(database, None, ["sku"], 2)
+    assert "filled max_results (2)" in caplog.text
+
+
+def test_a_search_below_max_results_is_not_warned_about(database, caplog):
+    _search(database, {}, ["sku"], 8)          # the profile leaves 3 of 4, under 8
+    assert "filled max_results" not in caplog.text
+
+
+def test_no_warning_without_a_limit(database, caplog):
+    _search(database, None, None, None)
+    assert "filled max_results" not in caplog.text
