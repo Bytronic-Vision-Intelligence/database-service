@@ -10,7 +10,7 @@ database:
     search_threshold: 20
     tables: 
     - database_table: "test_table"
-      columns: [id, sku, colour_data, depth_data, perimeter, depth, radius]
+      columns: [id, sku, colour_data, depth_data, perimeter, depth, radius, sku_details]
       searchable_columns: [perimeter, depth, radius]
 
 # MQTT options ---------------------------------------

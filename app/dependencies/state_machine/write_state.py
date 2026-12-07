@@ -25,7 +25,8 @@ class WriteState(State):
         is_duplicate = self.my_state_machine.database[
             self.message.get("database_name")
         ].check_exists(
-            "sku",write_data["sku"],
+            "sku",
+            write_data["sku"],
             self.message.get("database_table")
         )
 
