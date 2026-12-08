@@ -12,3 +12,6 @@ docker-local/
 *.venv
 
 *.db
+config.yaml
+config.yaml
+config.yaml
