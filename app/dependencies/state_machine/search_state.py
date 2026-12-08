@@ -92,7 +92,8 @@ class SearchState(State):
                 message,headers,
                 threshold,
                 db.get("max_results"),
-                db.get("result_columns")
+                db.get("result_columns"),
+                db.get("search_order")
             )
         else:
             # every result within tolerance, so references the profile leaves out do not shorten the
@@ -102,7 +103,8 @@ class SearchState(State):
                 message,headers,
                 threshold,
                 None,
-                db.get("profile_columns") or db.get("result_columns")
+                db.get("profile_columns") or db.get("result_columns"),
+                db.get("search_order")
             )
             search_results = filter_by_profile(
                 search_results, message, profile_match, db.get("max_results"), db.get("profile_drop", ())

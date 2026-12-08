@@ -95,6 +95,7 @@ class DatabaseStateMachine(StateMachine):
             db[database["database_name"]].create_search_index(table_name, search_headers)
         # the most plates a search returns, nearest first; match object-matching's match_count
         db["max_results"]=database.get("max_results")
+        db["search_order"]=parse_search_order(database.get("search_order"), search_headers, db["threshold"])
         # the columns a search result carries (default: every column); leaving out an image
         # nobody reads saves reading that BLOB for every match
         result_columns = database["tables"][0].get("result_columns")
@@ -147,3 +148,20 @@ class DatabaseStateMachine(StateMachine):
             blocking_subscribers.append(topic)
         return blocking_subscribers
 
+
+def parse_search_order(search_order, search_headers: list, threshold) -> list:
+    '''service.database.search_order: absent = rank results by every searched column (as always), or a
+    non-empty list of searched, non-exact columns to rank by (nearest first), e.g. [depth]
+    Raises:
+        ValueError at start-up for anything else'''
+    if search_order is None:
+        return None
+    if not isinstance(search_order, list) or not search_order or not all(isinstance(c, str) for c in search_order):
+        raise ValueError(f"Error : search_order must be a non-empty list of column names, not {search_order!r}")
+    not_searched = [column for column in search_order if column not in search_headers]
+    if not_searched:
+        raise ValueError(f"Error : search_order {not_searched} are not searchable_columns")
+    exact = [column for column in search_order if isinstance(threshold, dict) and threshold.get(column) == {"exact": True}]
+    if exact:
+        raise ValueError(f"Error : search_order {exact} are exact-match columns, which do not rank")
+    return list(search_order)

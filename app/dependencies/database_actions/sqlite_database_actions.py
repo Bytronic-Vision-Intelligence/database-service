@@ -102,11 +102,14 @@ class SqliteDatabaseActions(DatabaseActions):
             threshold:int,
             headers:list,
             max_results:int = None,
-            result_columns:list = None
+            result_columns:list = None,
+            order_columns:list = None
         ):
         '''creates a search queory from a dictionary of terms
         Args:
-            terms: a dictionary of terms to be used for the search'''
+            terms: a dictionary of terms to be used for the search
+            order_columns: the columns that rank the results nearest first; None ranks by every ranged
+                column (as always)'''
         
         fields = headers
         if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", database_table):
@@ -126,7 +129,10 @@ class SqliteDatabaseActions(DatabaseActions):
         # nearest first: each column's distance as a share of its tolerance, summed. Object-matching
         # reads only the first match_count results, so row order would drop a close plate stored
         # late (SKU 67 was 11th of 15 in its size group and never reached the matcher).
-        closeness = " + ".join(f"ABS({field} - ?) / ?" for field in ranged) or "rowid"
+        # opt-in search_order: rank by some columns only. At Churchill (2026-12-08) the outline-based
+        # perimeter of rimmed plates jumps by 4-5 %, which pushed the right part out of the nearest 8
+        ranking = [field for field in ranged if order_columns is None or field in order_columns]
+        closeness = " + ".join(f"ABS({field} - ?) / ?" for field in ranking) or "rowid"
         select = self._select_list(result_columns)
         query = f"""
             SELECT {select}
@@ -135,12 +141,18 @@ class SqliteDatabaseActions(DatabaseActions):
             ORDER BY {closeness}
         """.strip()
 
-        closeness_parameters = tuple(
+        condition_parameters = tuple(
             value
             for field, tolerance in zip(ranged, tolerances)
             for value in (terms[field], tolerance)
         )
-        parameters = closeness_parameters + tuple(terms[field] for field in exact) + closeness_parameters
+        closeness_parameters = tuple(
+            value
+            for field, tolerance in zip(ranged, tolerances)
+            if field in ranking
+            for value in (terms[field], tolerance)
+        )
+        parameters = condition_parameters + tuple(terms[field] for field in exact) + closeness_parameters
         if max_results:
             # two steps: pick the nearest rows by their measurements alone, which the search index
             # covers, then read only those rows. Reading SELECT * for every row in tolerance reads

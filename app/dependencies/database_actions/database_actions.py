@@ -121,13 +121,16 @@ class DatabaseActions(ABC):
             headers:list,
             threshold:float = 0,
             max_results:int = None,
-            result_columns:list = None):
+            result_columns:list = None,
+            order_columns:list = None):
         '''Performs a search on a database table based on a set list of comumns and their associated data
         Args:
             database_table: a string value containing the database table that will be targeted for the search
             search_details: a ditcionary containing the search details
             max_results: with a threshold, return at most this many, nearest first
             result_columns: the columns each result carries; None returns every column
+            order_columns: with a threshold, the columns that rank the results nearest first; None ranks by
+                every searched column
         Returns:
             search_results: a dictionary of results from the server
         '''
@@ -145,7 +148,8 @@ class DatabaseActions(ABC):
                 threshold,
                 headers,
                 max_results,
-                result_columns
+                result_columns,
+                order_columns
             )
         query = f"{search_term}"
 
