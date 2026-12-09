@@ -3,6 +3,7 @@ from .search_state import SearchState
 from .write_state import WriteState
 from .remove_state import RemoveState
 from .update_state import UpdateState
+from .reference_scan_state import ReferenceScanState
 from dependencies.mqtt.mqtt_functions import *
 from dependencies.mqtt.topic import check_for_messages
 import logging
@@ -27,6 +28,15 @@ class IdleState(State):
             self.my_state_machine.change_state(SearchState(
                 self.my_state_machine, message
             ))
+        if instruction in ("write_database", "update_sku") and getattr(self.my_state_machine, "reference_scans", None):
+            # CH-REF-01a: each Add New Part press is one scan of several
+            self.my_state_machine.change_state(ReferenceScanState(self.my_state_machine, message))
+            return
+        if instruction == "cancel_reference_scans":
+            if getattr(self.my_state_machine, "reference_scans", None):
+                self.my_state_machine.reference_scans.cancel()
+                logger.info("Reference scans cancelled; nothing stored")
+            return
         if instruction == "write_database":
             self.my_state_machine.change_state(WriteState(
                 self.my_state_machine, message

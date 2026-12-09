@@ -140,6 +140,44 @@ measurements and images with the same `message_id` and discards older ones, so
 a cycle never uses data captured for an earlier instruction. Without one it
 uses the next message on each topic, as before.
 
+### Reference capture from several scans (`reference_scans`, opt-in)
+
+Absent or `false` (default): Add New Part (`write_database` or `update_sku`) stores the one scan it was pressed
+with, as before. With `reference_scans: true` (or the mapping below) each press is one scan, and the part is
+stored only when `count` scans agree (story CH-REF-01a):
+
+- a scan whose outline depth-analysis flagged as cut off at the region's edge (`outline_at_edge`, from its
+  `image_options.edge_check`), or with no depth measurement, is refused and does not count;
+- when `count` scans are in, their heights must lie within `max_depth_mm` and their perimeters within
+  `max_perimeter_pct` of the mean perimeter (both inclusive). If not, nothing is stored and the count starts again:
+  a mixed set is never averaged;
+- an agreeing set is stored with the mean depth, perimeter and radius; every other column (images, depth profile,
+  depth method) comes from the scan nearest the mean, and the SKU and description from the last press;
+- a SKU already stored is replaced, after its old row is copied to `<table>_replaced` with a `replaced_at` time.
+  If that copy fails, the part is not replaced;
+- a press for another SKU, scans older than `timeout_s`, or the instruction `cancel_reference_scans` discard the
+  scans so far.
+
+```yaml
+reference_scans:
+  count: 3
+  max_depth_mm: 0.5          # Churchill 9 Dec 2026: presses of one part scatter 0.35 mm (pooled); confirm on site
+  max_perimeter_pct: 1.0
+  timeout_s: 600
+```
+
+Each press is answered on the topic named `reference_status`, when the config lists one (publish only):
+`{"message_id", "sku", "status", "scan", "of", "text"}`, with `status` one of `scan_accepted`, `scan_at_edge`,
+`no_measurement`, `scans_disagree`, `stored`, `store_failed`, and `text` for the operator.
+
+Why: on 9 Dec 2026, 10 of 80 single-scan references at Churchill had been captured with the plate past the edge
+of the depth region (perimeters 23-88 mm short); three-scan means cut trial A's median height error from 0.23 to
+0.14 mm; and three scans of parts with a low rim disagreed by 55 mm in perimeter, so a mixed set must be refused.
+
+Known debt: collating measurements is not the database's role by its definition. It belongs in a translation
+service between the measuring services and the database; it is kept in `dependencies/reference_scans.py` so it
+can be moved there.
+
 ## Images from camera-service-new
 
 By default an image topic reads the old camera-service's JSON packet (with

@@ -4,6 +4,7 @@ from dependencies.mqtt.topic import Topic
 from dependencies.mqtt.mqtt_functions import MQTTConfig, MQTTClient
 from dependencies.database_actions.sqlite_database_actions import SqliteDatabaseActions
 from dependencies.database_actions.profile_match import parse_profile_match
+from dependencies.reference_scans import ReferenceScans, parse_reference_scans
 import logging
 
 logger = logging.getLogger(__name__)
@@ -19,6 +20,11 @@ class DatabaseStateMachine(StateMachine):
         self.ui_request = self.__get_topic(self.topics,"hmi_request")
         self.service_output = self.__get_topic(self.topics, "database_output")
         self.blocking_subscribers = self.__get_blocking_subscribers(self.topics)
+        # opt-in (CH-REF-01a, dependencies.reference_scans): Add New Part stores the mean of agreeing scans, and
+        # answers each press on the reference_status topic when the config has one
+        settings = parse_reference_scans(config.get("service", {}).get("database", {}).get("reference_scans"))
+        self.reference_scans = ReferenceScans(settings) if settings else None
+        self.reference_status = self.__get_topic(self.topics, "reference_status")
         # message_id of the instruction being served, echoed on the results it produces
         self.message_id = None
         self.state = IdleState(self)
