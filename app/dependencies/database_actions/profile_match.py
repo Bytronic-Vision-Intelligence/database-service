@@ -21,7 +21,10 @@ PROFILE_MATCH_DEFAULTS = {
     "ring_mm": 2.0,                  # must equal depth-analysis-service's image_options.depth_profile.ring_mm
     "min_rings": 5,                  # fewer rings in common than this: not compared, the result is kept
     "remove_offset": True,           # compare shape only: a uniform height offset is the depth search's job
+    "mode": "filter",                # "filter": drop over max_rms_mm; "select": keep the nearest by profile
+    "max_rms_mm_select": 3.0,        # "select" only: a reference further than this is dropped as a gross mismatch
 }
+PROFILE_MODES = ("filter", "select")
 
 
 def parse_profile_match(settings, table_columns: list) -> dict:
@@ -42,7 +45,9 @@ def parse_profile_match(settings, table_columns: list) -> dict:
     for key in ("column", "radius_column"):
         if str(parsed[key]).lower() not in known:
             raise ValueError(f"Error : profile_match.{key} {parsed[key]!r} is not a column of the table")
-    for key in ("max_rms_mm", "ring_mm"):
+    if parsed["mode"] not in PROFILE_MODES:
+        raise ValueError(f"Error : profile_match.mode must be one of {PROFILE_MODES}, not {parsed['mode']!r}")
+    for key in ("max_rms_mm", "ring_mm", "max_rms_mm_select"):
         if not _is_number(parsed[key]) or parsed[key] <= 0:
             raise ValueError(f"Error : profile_match.{key} must be a number above 0")
     if not _is_number(parsed["edge_mm"]) or parsed["edge_mm"] < 0:
@@ -104,11 +109,7 @@ def filter_by_profile(results: dict, search_data: dict, settings: dict, max_resu
     for key, row in results.items():
         if max_results and len(kept) >= max_results:
             break
-        stored = read_profile(row.get(settings["column"]))
-        stored_radius = row.get(settings["radius_column"])
-        distance = None
-        if live is not None and stored is not None and _is_number(live_radius) and _is_number(stored_radius):
-            distance = profile_distance(live, stored, live_radius, stored_radius, settings)
+        distance = _distance_to(row, live, live_radius, settings)
         if distance is not None and distance > settings["max_rms_mm"]:
             logger.info("Profile match: %s left out, profile %.2f mm RMS from the live one (limit %.2f)",
                         row.get("sku", key), distance, settings["max_rms_mm"])
@@ -116,3 +117,46 @@ def filter_by_profile(results: dict, search_data: dict, settings: dict, max_resu
         # numbered 0, 1, 2 ... again, as the search numbers its results
         kept[len(kept)] = {name: value for name, value in row.items() if name not in drop_columns}
     return kept
+
+
+def select_by_profile(results: dict, search_data: dict, settings: dict, max_results: int = None,
+                      drop_columns: tuple = ()) -> dict:
+    '''profile_match mode "select" (story CH-SRCH-03a): the max_results results nearest the live profile, each with
+    its profile_rms (mm). Only a gross mismatch, over max_rms_mm_select, is removed. Results that cannot be compared
+    (no stored profile, too few rings) carry no profile_rms and come after those that can, in the search's order.
+
+    A profile that does not repeat between placements (Churchill 9 Dec 2026: WH EVB9, WHVM EVB9 and SBBS WP211 vary
+    by 1-2 mm) can fail the filter's 0.6 mm on every press; here it still reaches colour, and lookalikes are still
+    kept out because the nearest profiles fill the list.
+    Args: as filter_by_profile
+    Returns:
+        the chosen results nearest profile first, numbered from 0'''
+    live = read_profile(search_data.get(settings["column"]))
+    live_radius = search_data.get(settings["radius_column"])
+    if live is None:
+        logger.warning("Profile match: the search carried no %s, results kept in search order", settings["column"])
+    measured = []
+    for order, (key, row) in enumerate(results.items()):
+        distance = _distance_to(row, live, live_radius, settings)
+        if distance is not None and distance > settings["max_rms_mm_select"]:
+            logger.info("Profile match: %s left out, profile %.2f mm RMS from the live one (gross limit %.2f)",
+                        row.get("sku", key), distance, settings["max_rms_mm_select"])
+            continue
+        measured.append((distance is None, distance or 0.0, order, row))
+    measured.sort(key=lambda item: item[:3])
+    kept = {}
+    for not_compared, distance, _, row in measured[:max_results or None]:
+        chosen = {name: value for name, value in row.items() if name not in drop_columns}
+        if not not_compared:
+            chosen["profile_rms"] = round(distance, 3)
+        kept[len(kept)] = chosen
+    return kept
+
+
+def _distance_to(row: dict, live: list, live_radius, settings: dict):
+    '''the row's profile distance to the live one; None when either cannot be compared'''
+    stored = read_profile(row.get(settings["column"]))
+    stored_radius = row.get(settings["radius_column"])
+    if live is None or stored is None or not _is_number(live_radius) or not _is_number(stored_radius):
+        return None
+    return profile_distance(live, stored, live_radius, stored_radius, settings)

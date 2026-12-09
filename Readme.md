@@ -111,6 +111,30 @@ profile_match:
 `profile_match: true` takes those defaults. A bad setting, or a column the
 table lacks, stops the service at start-up.
 
+**Mode `select` (opt-in, story CH-SRCH-03a).** `mode: filter` (the default)
+is the behaviour above. With `mode: select` the profile chooses the list
+instead of rejecting from it: every row within tolerance is compared, only a
+gross mismatch over `max_rms_mm_select` (default 3.0 mm) is removed, and the
+`max_results` rows nearest the live profile are kept, nearest first. Each kept
+row carries `profile_rms` (mm, 3 decimals), published with the row for
+object-matching's `combine_profile`. Rows that cannot be compared carry no
+`profile_rms` and come after those that can, in the search's order.
+`max_rms_mm` is not used in this mode.
+
+Why: some parts' profiles change by 1-2 mm between placements (Churchill, 9 Dec
+2026: WH EVB9, WHVM EVB9, SBBS WP211), so the 0.6 mm filter removes the right
+part on about 1 press in 5. Tested offline on the trial data with
+object-matching ranking on colour and profile together, the right part was
+first on 65 of 100 presses of trial A (filter: 47) and 504 of 579 of the
+800-item run (filter: 477); the lookalikes stay out because the nearest
+profiles fill the list.
+
+```yaml
+profile_match:
+  mode: select
+  max_rms_mm_select: 3.0
+```
+
 If an instruction carries a `message_id`, the service waits for the
 measurements and images with the same `message_id` and discards older ones, so
 a cycle never uses data captured for an earlier instruction. Without one it

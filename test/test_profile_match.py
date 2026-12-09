@@ -13,7 +13,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app"))   # state modules import "dependencies."
 
 from dependencies.database_actions.profile_match import (  # noqa: E402
-    filter_by_profile, parse_profile_match, profile_distance, read_profile)
+    filter_by_profile, parse_profile_match, profile_distance, read_profile, select_by_profile)
 from dependencies.database_actions.sqlite_database_actions import SqliteDatabaseActions  # noqa: E402
 from dependencies.state_machine.search_state import SearchState  # noqa: E402
 
@@ -301,3 +301,73 @@ def test_refusing_without_an_edge_check_searches_as_before(database):
 def test_refuse_cut_outline_must_be_true_or_false(tmp_path, bad):
     with pytest.raises(ValueError, match="refuse_cut_outline"):
         _setup(tmp_path, None, None, refuse_cut_outline=bad)
+
+
+# --- mode "select" (story CH-SRCH-03a): the profile chooses the list, it does not reject ------------------
+# Tested offline on 9 Dec 2026 (`profile as score/hybrid.py`): trial A 65 of 100 right first (filter 47), the
+# 800-item run setups B-E 504 of 579 (filter 477). The fixture's wrong shape, APR AB6, is 1.65 mm RMS from WELL.
+
+def test_filter_mode_is_the_default():
+    assert SETTINGS["mode"] == "filter"
+    assert parse_profile_match({"mode": "select"}, COLUMNS)["max_rms_mm_select"] == 3.0
+
+
+@pytest.mark.parametrize("bad", [{"mode": "rank"}, {"mode": True}, {"max_rms_mm_select": 0},
+                                 {"max_rms_mm_select": "3"}])
+def test_bad_select_settings_are_refused_at_start_up(bad):
+    with pytest.raises(ValueError):
+        parse_profile_match(bad, COLUMNS)
+
+
+def test_select_mode_keeps_the_nearest_by_profile_and_removes_none(database):
+    results, machine = _search(database, {"mode": "select"}, ["sku"], 8)
+    assert [r["sku"] for r in results.values()] == ["WH VPOB 2", "WH VPOB", "APR AB6", "OLD REF"]
+    assert list(results) == [0, 1, 2, 3]
+    assert machine.published == [{"matches_found": 4, "message_id": "m1"}]
+
+
+def test_select_mode_fills_max_results_with_the_nearest_profiles(database):
+    results, _ = _search(database, {"mode": "select"}, ["sku"], 2)
+    assert [r["sku"] for r in results.values()] == ["WH VPOB 2", "WH VPOB"]
+
+
+def test_select_mode_drops_only_gross_mismatches(database):
+    results, _ = _search(database, {"mode": "select", "max_rms_mm_select": 1.5}, ["sku"], 8)
+    assert [r["sku"] for r in results.values()] == ["WH VPOB 2", "WH VPOB", "OLD REF"]
+
+
+def test_select_mode_reports_profile_rms_per_reference(database):
+    results, _ = _search(database, {"mode": "select"}, ["sku"], 8)
+    rms = {r["sku"]: r.get("profile_rms") for r in results.values()}
+    assert rms["WH VPOB 2"] == pytest.approx(0, abs=1e-6) and rms["APR AB6"] == pytest.approx(1.655, abs=1e-3)
+    assert "profile_rms" not in [r for r in results.values() if r["sku"] == "OLD REF"][0]
+    assert all(set(r) <= {"sku", "profile_rms"} for r in results.values())   # read-only columns dropped
+
+
+def test_references_without_a_profile_come_last():
+    live = {"depth_profile": as_text(WELL), "radius": 80.0}
+    settings = {**SETTINGS, "mode": "select"}
+    kept = select_by_profile(_results(None, as_text(DEEPER), as_text(WELL)), live, settings)
+    assert [r["sku"] for r in kept.values()] == ["sku2", "sku1", "sku0"]
+
+
+def test_select_mode_without_a_live_profile_keeps_the_search_order(caplog):
+    kept = select_by_profile(_results(as_text(DEEPER), as_text(WELL)), {"radius": 80.0},
+                             {**SETTINGS, "mode": "select"}, max_results=1)
+    assert [r["sku"] for r in kept.values()] == ["sku0"]
+    assert "no depth_profile" in caplog.text
+
+
+def test_filter_mode_results_carry_no_profile_rms(database):
+    results, _ = _search(database, {}, ["sku"], 8)
+    assert all("profile_rms" not in r for r in results.values())
+
+
+def test_profile_rms_is_published_with_each_reference():
+    from dependencies.mqtt.mqtt_functions import packetise_results
+    from dependencies.state_machine.publish_state import published_columns
+    results = {0: {"sku": "a", "profile_rms": 0.21}, 1: {"sku": "b"}}
+    packets = packetise_results(results, published_columns(["sku"], results), "t")
+    assert [p["payload"] for p in packets] == [{"packet_number": 0, "sku": "a", "profile_rms": 0.21},
+                                               {"packet_number": 1, "sku": "b", "profile_rms": None}]
+    assert published_columns(["sku"], {0: {"sku": "a"}}) == ["sku"]

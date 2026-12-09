@@ -2,7 +2,7 @@ from .base_functions.state import State
 from .publish_state import PublishState
 from dependencies.mqtt.mqtt_functions import MQTTClient
 from dependencies.database_actions.sqlite_database_actions import SqliteDatabaseActions
-from dependencies.database_actions.profile_match import filter_by_profile
+from dependencies.database_actions.profile_match import filter_by_profile, select_by_profile
 from dependencies.mqtt.topic import check_for_matching_message, discard_waiting
 from json import dumps
 import logging
@@ -124,7 +124,9 @@ class SearchState(State):
                 db.get("search_order")
             )
             in_tolerance = len(search_results)
-            search_results = filter_by_profile(
+            # "select" (CH-SRCH-03a) keeps the nearest profiles instead of dropping those over max_rms_mm
+            choose = select_by_profile if profile_match["mode"] == "select" else filter_by_profile
+            search_results = choose(
                 search_results, message, profile_match, db.get("max_results"), db.get("profile_drop", ())
             )
         max_results = db.get("max_results")

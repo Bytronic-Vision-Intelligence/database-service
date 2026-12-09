@@ -24,7 +24,7 @@ class PublishState(State):
         
         packet_list = packetise_results(
             self.data,
-            self.my_state_machine.headers,
+            published_columns(self.my_state_machine.headers, self.data),
             self.my_state_machine.service_output.topic
         )
         for packet in packet_list or []:
@@ -66,3 +66,15 @@ class PublishState(State):
                 packet_list.append(packet)
                 logger.error("Failed to publish packet %s error: %s", topic, e)
                 logger.info("Broker connection state: %s", self.my_state_machine.mqtt_client.is_connected)
+
+
+#: keys a search adds to its results beside the table's columns: profile_match "select" (CH-SRCH-03a) gives each
+#: reference its profile_rms, which object-matching's combine_profile scores
+RESULT_EXTRAS = ("profile_rms",)
+
+
+def published_columns(headers: list, results) -> list:
+    '''the table's columns, plus any RESULT_EXTRAS a result carries (unchanged when none does)'''
+    rows = results.values() if isinstance(results, dict) else ()
+    extras = [key for key in RESULT_EXTRAS if key not in headers and any(key in row for row in rows if isinstance(row, dict))]
+    return list(headers) + extras
