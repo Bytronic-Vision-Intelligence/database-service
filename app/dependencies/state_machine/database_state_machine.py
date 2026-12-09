@@ -100,6 +100,11 @@ class DatabaseStateMachine(StateMachine):
         db["full_list_warning"]=database.get("full_list_warning", True)
         if not isinstance(db["full_list_warning"], bool):
             raise ValueError("Error : database.full_list_warning must be true or false")
+        # opt-in (story CH-DEP-01): do not search a plate whose outline depth-analysis flagged as cut off at the
+        # region's edge (image_options.edge_check); say so instead, so the operator re-centres it. Default off
+        db["refuse_cut_outline"]=database.get("refuse_cut_outline", False)
+        if not isinstance(db["refuse_cut_outline"], bool):
+            raise ValueError("Error : database.refuse_cut_outline must be true or false")
         db["search_order"]=parse_search_order(database.get("search_order"), search_headers, db["threshold"])
         # the columns a search result carries (default: every column); leaving out an image
         # nobody reads saves reading that BLOB for every match

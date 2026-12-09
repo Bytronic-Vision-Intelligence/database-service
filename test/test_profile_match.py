@@ -266,3 +266,38 @@ def test_start_up_reads_full_list_warning_off(tmp_path):
 def test_start_up_refuses_a_full_list_warning_that_is_not_true_or_false(tmp_path):
     with pytest.raises(ValueError):
         _setup(tmp_path, None, None, full_list_warning="no")
+
+
+# --- refuse_cut_outline (story CH-DEP-01) ---------------------------------------------------------------
+
+CUT = {"outline_at_edge": True, "edge_sides": ["right"]}
+
+
+def test_a_cut_outline_is_not_searched_when_refused(database):
+    results, machine = _search(database, {}, ["sku"], 2, live=CUT, refuse_cut_outline=True)
+    assert results is None
+    assert machine.published == [{"matches_found": 0, "message_id": "m1", "empty_reason": "outline_at_edge",
+                                  "edge_sides": ["right"]}]
+
+
+def test_a_cut_outline_is_searched_when_not_refused(database):
+    results, machine = _search(database, {}, ["sku"], 2, live=CUT)
+    assert [r["sku"] for r in results.values()] == ["WH VPOB 2", "WH VPOB"]
+    assert machine.published == [{"matches_found": 2, "message_id": "m1"}]
+
+
+def test_a_whole_outline_is_searched_when_refusing(database):
+    results, _ = _search(database, {}, ["sku"], 2, live={"outline_at_edge": False, "edge_sides": []},
+                         refuse_cut_outline=True)
+    assert [r["sku"] for r in results.values()] == ["WH VPOB 2", "WH VPOB"]
+
+
+def test_refusing_without_an_edge_check_searches_as_before(database):
+    results, _ = _search(database, {}, ["sku"], 2, refuse_cut_outline=True)
+    assert [r["sku"] for r in results.values()] == ["WH VPOB 2", "WH VPOB"]
+
+
+@pytest.mark.parametrize("bad", ["yes", 1, None])
+def test_refuse_cut_outline_must_be_true_or_false(tmp_path, bad):
+    with pytest.raises(ValueError, match="refuse_cut_outline"):
+        _setup(tmp_path, None, None, refuse_cut_outline=bad)

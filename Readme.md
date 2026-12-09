@@ -52,8 +52,22 @@ also says why, so the screen can tell the operator:
 |---|---|---|
 | `"size"` | no reference is inside the tolerances | - |
 | `"profile"` | references were inside the tolerances, and `profile_match` removed every one | `profile_removed`: how many |
+| `"outline_at_edge"` | not searched: the plate's outline was cut off at the depth region's edge (`refuse_cut_outline`) | `edge_sides`: which sides |
 
 `empty_reason` is absent when `matches_found` is above 0.
+
+### Cut-off outline (`refuse_cut_outline`)
+
+depth-analysis-service can flag a plate whose outline reaches the edge of its
+region (`image_options.edge_check`: `outline_at_edge`, `edge_sides`). Such a
+plate's perimeter and radius read short, so it is searched as a smaller plate;
+in the Churchill 800-item run (7-8 Dec 2026) this was the first cause of 146 of
+236 misses (story CH-DEP-01). `refuse_cut_outline: true` (default `false`) skips
+the search for a flagged plate and publishes
+`{"matches_found": 0, "message_id": ..., "empty_reason": "outline_at_edge", "edge_sides": [...]}`,
+so the screen can ask for the plate to be re-centred. Left `false`, a flagged
+plate is searched as before and a warning is logged. A message without the flag
+is searched as before either way. The flag is never stored with a reference.
 
 With a tolerance, results always come back nearest first: each column's
 distance as a share of its tolerance, summed. The service also creates an

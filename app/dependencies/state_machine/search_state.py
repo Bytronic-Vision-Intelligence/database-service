@@ -85,6 +85,22 @@ class SearchState(State):
         table_name = message.get("database_table")
         if table_name == None: raise ValueError(f"Error : table name cannot be None")
         
+        if message.get("outline_at_edge"):
+            # a cut outline reads a short perimeter and radius, so it is searched as a smaller plate: in the
+            # 800-item run (2026-12-07/08) it was the first cause of 146 of 236 misses (story CH-DEP-01)
+            if db.get("refuse_cut_outline"):
+                logger.info("Search for instruction %s refused: plate outline at the %s edge of the depth region",
+                            message.get("message_id"), ", ".join(message.get("edge_sides") or []))
+                client.publish(
+                    f"{self.my_state_machine.service_output.topic}",
+                    dumps({"matches_found": 0, "message_id": message.get("message_id"),
+                           "empty_reason": "outline_at_edge", "edge_sides": message.get("edge_sides") or []})
+                )
+                return None
+            logger.warning("Search for instruction %s: plate outline at the %s edge of the depth region, "
+                           "its size may read short", message.get("message_id"),
+                           ", ".join(message.get("edge_sides") or []))
+
         profile_match = db.get("profile_match")
         in_tolerance = None   # references inside the tolerances before the profile step (with profile_match)
         if profile_match is None:
