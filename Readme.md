@@ -42,6 +42,7 @@ The configured table must already exist when the service starts.
 | `search_threshold: n` | each column may differ by `n` percent of the measured value |
 | `search_tolerances: {column: {absolute: n} \| {percent: n} \| {exact: true}}` | a tolerance per column, which wins over `search_threshold`; `absolute` is in the column's own units. `exact: true` makes the column match only an equal value (for text, such as the method a depth was measured with); exact columns do not affect the nearest-first order. Every searchable column needs an entry; a bad entry stops the service at start-up. |
 | `max_results: n` | with a tolerance, return only the nearest `n` rows, and read the stored images of those rows only. A search that fills the list logs a warning: more rows may fit, and the right one may have been left out |
+| `full_list_warning: false` | (optional, default `true`) do not log that warning, where full lists are normal |
 | `profile_match: {...}` | off when absent. After the search, leave out references whose radial depth profile differs from the live one; see below |
 
 With a tolerance, results always come back nearest first: each column's

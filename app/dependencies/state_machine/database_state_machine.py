@@ -95,6 +95,11 @@ class DatabaseStateMachine(StateMachine):
             db[database["database_name"]].create_search_index(table_name, search_headers)
         # the most plates a search returns, nearest first; match object-matching's match_count
         db["max_results"]=database.get("max_results")
+        # log a warning when a search fills max_results (default on); false keeps the log quiet where full
+        # lists are normal (Churchill 2026-12-09: every large plate fills the list once references are whole)
+        db["full_list_warning"]=database.get("full_list_warning", True)
+        if not isinstance(db["full_list_warning"], bool):
+            raise ValueError("Error : database.full_list_warning must be true or false")
         db["search_order"]=parse_search_order(database.get("search_order"), search_headers, db["threshold"])
         # the columns a search result carries (default: every column); leaving out an image
         # nobody reads saves reading that BLOB for every match

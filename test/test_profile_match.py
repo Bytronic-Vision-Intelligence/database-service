@@ -138,8 +138,8 @@ class _Machine:
         self.mqtt_client = SimpleNamespace(publish=lambda topic, payload: self.published.append(json.loads(payload)))
 
 
-def _search(database, profile_match, result_columns, max_results):
-    db = {"test_db": database, "max_results": max_results, "result_columns": result_columns,
+def _search(database, profile_match, result_columns, max_results, **extra):
+    db = {"test_db": database, "max_results": max_results, "result_columns": result_columns, **extra,
           "profile_match": parse_profile_match(profile_match, COLUMNS) if profile_match is not None else None}
     if db["profile_match"] is not None and result_columns is not None:
         extra = [c for c in ("depth_profile", "radius") if c not in result_columns]
@@ -171,7 +171,7 @@ def test_search_with_profile_match_keeps_references_without_a_profile(database):
 
 # --- start-up ------------------------------------------------------------------------------------------
 
-def _setup(tmp_path, profile_match, result_columns):
+def _setup(tmp_path, profile_match, result_columns, **database_extra):
     path = tmp_path / "refs.db"
     import sqlite3
     with sqlite3.connect(path) as connection:
@@ -182,7 +182,7 @@ def _setup(tmp_path, profile_match, result_columns):
     if result_columns is not None:
         table["result_columns"] = result_columns
     database = {"database_name": "refs", "file_location": str(path), "search_tolerances": TOLERANCES,
-                "max_results": 8, "tables": [table]}
+                "max_results": 8, "tables": [table], **database_extra}
     if profile_match is not None:
         database["profile_match"] = profile_match
     db, _, _ = DatabaseStateMachine._DatabaseStateMachine__setup_database({"service": {"database": database}})
@@ -220,3 +220,22 @@ def test_a_search_below_max_results_is_not_warned_about(database, caplog):
 def test_no_warning_without_a_limit(database, caplog):
     _search(database, None, None, None)
     assert "filled max_results" not in caplog.text
+
+
+def test_a_full_list_is_not_warned_about_when_the_warning_is_off(database, caplog):
+    results, machine = _search(database, None, ["sku"], 2, full_list_warning=False)
+    assert "filled max_results" not in caplog.text
+    assert len(results) == 2 and machine.published[0]["matches_found"] == 2      # the search itself is unchanged
+
+
+def test_start_up_warns_about_full_lists_by_default(tmp_path):
+    assert _setup(tmp_path, None, None)["full_list_warning"] is True
+
+
+def test_start_up_reads_full_list_warning_off(tmp_path):
+    assert _setup(tmp_path, None, None, full_list_warning=False)["full_list_warning"] is False
+
+
+def test_start_up_refuses_a_full_list_warning_that_is_not_true_or_false(tmp_path):
+    with pytest.raises(ValueError):
+        _setup(tmp_path, None, None, full_list_warning="no")
