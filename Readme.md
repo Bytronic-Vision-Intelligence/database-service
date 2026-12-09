@@ -45,6 +45,16 @@ The configured table must already exist when the service starts.
 | `full_list_warning: false` | (optional, default `true`) do not log that warning, where full lists are normal |
 | `profile_match: {...}` | off when absent. After the search, leave out references whose radial depth profile differs from the live one; see below |
 
+The search result on the output topic is `{"matches_found": n, "message_id": ...}`. When nothing comes back it
+also says why, so the screen can tell the operator:
+
+| `empty_reason` | Meaning | Extra key |
+|---|---|---|
+| `"size"` | no reference is inside the tolerances | - |
+| `"profile"` | references were inside the tolerances, and `profile_match` removed every one | `profile_removed`: how many |
+
+`empty_reason` is absent when `matches_found` is above 0.
+
 With a tolerance, results always come back nearest first: each column's
 distance as a share of its tolerance, summed. The service also creates an
 index on the searchable columns at start-up (`idx_<table>_search`), so a search

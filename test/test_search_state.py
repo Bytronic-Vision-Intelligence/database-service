@@ -54,5 +54,6 @@ def test_a_search_that_finds_nothing_says_so_with_the_press_message_id():
 
     SearchState(machine, message).tick()
 
-    assert sent == [{"matches_found": 0, "message_id": "uid-8"}]
+    # empty_reason (story CH-SRCH-01): nothing of this size; this database has no profile_match
+    assert sent == [{"matches_found": 0, "message_id": "uid-8", "empty_reason": "size"}]
     assert [type(s) for s in machine.states] == [IdleState]

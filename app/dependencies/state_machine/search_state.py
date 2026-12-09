@@ -86,6 +86,7 @@ class SearchState(State):
         if table_name == None: raise ValueError(f"Error : table name cannot be None")
         
         profile_match = db.get("profile_match")
+        in_tolerance = None   # references inside the tolerances before the profile step (with profile_match)
         if profile_match is None:
             search_results = db[database_name].search(
                 table_name,
@@ -106,6 +107,7 @@ class SearchState(State):
                 db.get("profile_columns") or db.get("result_columns"),
                 db.get("search_order")
             )
+            in_tolerance = len(search_results)
             search_results = filter_by_profile(
                 search_results, message, profile_match, db.get("max_results"), db.get("profile_drop", ())
             )
@@ -121,6 +123,14 @@ class SearchState(State):
         response["matches_found"]=len(search_results)
         # which press this answers, so a "nothing found" can be matched to the press that asked
         response["message_id"]=message.get("message_id")
+        if not search_results:
+            # why nothing came back, so the screen can say it (story CH-SRCH-01): no reference of this
+            # size, or references of this size that profile_match removed
+            if in_tolerance:
+                response["empty_reason"] = "profile"
+                response["profile_removed"] = in_tolerance
+            else:
+                response["empty_reason"] = "size"
         client.publish(
             f"{self.my_state_machine.service_output.topic}", 
             dumps(response)

@@ -138,14 +138,14 @@ class _Machine:
         self.mqtt_client = SimpleNamespace(publish=lambda topic, payload: self.published.append(json.loads(payload)))
 
 
-def _search(database, profile_match, result_columns, max_results, **extra):
+def _search(database, profile_match, result_columns, max_results, live=None, **extra):
     db = {"test_db": database, "max_results": max_results, "result_columns": result_columns, **extra,
           "profile_match": parse_profile_match(profile_match, COLUMNS) if profile_match is not None else None}
     if db["profile_match"] is not None and result_columns is not None:
         extra = [c for c in ("depth_profile", "radius") if c not in result_columns]
         db["profile_columns"], db["profile_drop"] = result_columns + extra, tuple(extra)
     message = {"database_name": "test_db", "database_table": "sku_table", "message_id": "m1",
-               "depth": 50.4, "perimeter": 500.0, "radius": 80.0, "depth_profile": as_text(WELL)}
+               "depth": 50.4, "perimeter": 500.0, "radius": 80.0, "depth_profile": as_text(WELL), **(live or {})}
     machine = _Machine()
     state = SearchState.__new__(SearchState)
     state.my_state_machine = machine
@@ -167,6 +167,33 @@ def test_search_with_profile_match_drops_the_wrong_shape_and_still_fills_the_lis
 def test_search_with_profile_match_keeps_references_without_a_profile(database):
     results, _ = _search(database, {}, None, None)
     assert [r["sku"] for r in results.values()] == ["WH VPOB 2", "WH VPOB", "OLD REF"]
+
+
+# --- why a search came back empty (story CH-SRCH-01) --------------------------------------------------
+
+def test_an_empty_list_after_the_profile_step_says_profile(database):
+    # only the wrong-shape reference is left in the window: the size matched, the profile removed it
+    database.connection.execute("DELETE FROM sku_table WHERE id != 'a'")
+    results, machine = _search(database, {}, ["sku"], 8)
+    assert results is None
+    assert machine.published == [{"matches_found": 0, "message_id": "m1", "empty_reason": "profile",
+                                  "profile_removed": 1}]
+
+
+def test_an_empty_list_from_the_tolerances_says_size(database):
+    results, machine = _search(database, {}, ["sku"], 8, live={"depth": 80.0})
+    assert results is None
+    assert machine.published == [{"matches_found": 0, "message_id": "m1", "empty_reason": "size"}]
+
+
+def test_an_empty_list_without_profile_match_says_size(database):
+    _, machine = _search(database, None, ["sku"], 8, live={"depth": 80.0})
+    assert machine.published[0]["empty_reason"] == "size" and "profile_removed" not in machine.published[0]
+
+
+def test_a_list_with_results_has_no_empty_reason(database):
+    _, machine = _search(database, {}, ["sku"], 2)
+    assert machine.published == [{"matches_found": 2, "message_id": "m1"}]
 
 
 # --- start-up ------------------------------------------------------------------------------------------
