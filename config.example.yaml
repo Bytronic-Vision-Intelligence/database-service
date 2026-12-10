@@ -92,6 +92,10 @@ service:
         # column. Leaving out an image nobody reads (each is a large BLOB)
         # saves reading it for every match.
         # result_columns: [id, depth, perimeter, radius, colour_data, sku]
+        # The columns an admin may correct with edit_row (e.g. rename a part
+        # saved as TBD). Leave it out and nothing can be edited. README.md,
+        # "Correcting a stored part".
+        # editable_columns: [sku]
 
 logging:
   level: INFO

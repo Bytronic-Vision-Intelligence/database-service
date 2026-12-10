@@ -4,6 +4,7 @@ from .write_state import WriteState
 from .remove_state import RemoveState
 from .update_state import UpdateState
 from .reference_scan_state import ReferenceScanState
+from .edit_state import EditState
 from dependencies.mqtt.mqtt_functions import *
 from dependencies.mqtt.topic import check_for_messages
 import logging
@@ -45,6 +46,10 @@ class IdleState(State):
             self.my_state_machine.change_state(RemoveState(
                 self.my_state_machine, message
             ))
+        if instruction == "edit_row":
+            # DB-31: an admin corrects a stored part's editable columns; never a write
+            self.my_state_machine.change_state(EditState(self.my_state_machine, message))
+            return
         if instruction == "update_sku":
             self.my_state_machine.change_state(UpdateState(
                 self.my_state_machine, message
