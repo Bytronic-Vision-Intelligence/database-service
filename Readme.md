@@ -178,6 +178,29 @@ Known debt: collating measurements is not the database's role by its definition.
 service between the measuring services and the database; it is kept in `dependencies/reference_scans.py` so it
 can be moved there.
 
+### Correcting a stored part (`edit_row`, opt-in per table)
+
+An admin can correct the editable columns of one stored part, for example rename a part saved as "TBD", without
+measuring it again (story DB-31; the message was agreed in ui-service-new UI-46). Nothing can be edited unless the
+table lists the columns that may be:
+
+```yaml
+tables:
+  - database_table: test_table
+    editable_columns: ["sku"]     # absent (the default): edit_row is refused for this table
+```
+
+`id` can never be editable; a wrong list stops the service at start-up. The request, on the instruction topic:
+`{"database_instruction": "edit_row", "database_name", "database_table", "id": <row id>, "fields": {"sku": "NEW"},
+"message_id"}`. It changes only the named columns of the row with that `id`, and only when every one is editable,
+non-empty text, the row exists and, for `sku`, no other row has the new name. Unlike `update_sku`, which re-captures
+the part with that SKU, it never writes a new row.
+
+Every request is answered on the topic named `edit_status` when the config lists one (publish only), otherwise on
+`<project>/database/<service_id>/edit_status`: `{"message_id", "ok": true|false, "text"}`, with `text` saying what
+was saved or why nothing was (the table allows no edits, a column that cannot be edited, the name is taken, no such
+row). Each answer is logged, at INFO when saved and at WARNING when refused.
+
 ## Images from camera-service-new
 
 By default an image topic reads the old camera-service's JSON packet (with

@@ -339,3 +339,39 @@ class SqliteDatabaseActions(DatabaseActions):
         parameters = tuple(data[field] for field in fields) + (data.get("sku"),)
         query = f"UPDATE {database_table} SET {assignments} WHERE sku = ?;"
         return query, parameters
+
+    # ---- edit_row (DB-31): change named columns of one row, found by its id ----
+
+    @staticmethod
+    def _identifier(name: str, what: str) -> str:
+        if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
+            raise ValueError(f"Invalid database {what} name")
+        return name
+
+    def row_exists(self, database_table: str, row_id) -> bool:
+        '''True when the table has a row with this id'''
+        table = self._identifier(database_table, "table")
+        return bool(self.execute_query(f"SELECT 1 FROM {table} WHERE id = ? LIMIT 1;", (row_id,)))
+
+    def value_taken(self, database_table: str, column: str, value, row_id) -> bool:
+        '''True when a row other than this one already holds the value in the column'''
+        table, column = self._identifier(database_table, "table"), self._identifier(column, "column")
+        query = f"SELECT 1 FROM {table} WHERE {column} = ? AND id != ? LIMIT 1;"
+        return bool(self.execute_query(query, (value, row_id)))
+
+    def edit_row(self, database_table: str, row_id, fields: dict) -> None:
+        '''sets the given columns of the row with this id; no other row or column changes, nothing is inserted
+        Raises:
+            ValueError for a table or column name that is not a plain identifier, or when no row has the id'''
+        table = self._identifier(database_table, "table")
+        columns = [self._identifier(column, "column") for column in fields]
+        assignments = ", ".join(f"{column} = ?" for column in columns)
+        cursor = self.connection.cursor()
+        try:
+            cursor.execute(f"UPDATE {table} SET {assignments} WHERE id = ?;", (*fields.values(), row_id))
+            if cursor.rowcount != 1:
+                self.connection.rollback()
+                raise ValueError(f"expected one row with id {row_id}, found {cursor.rowcount}")
+            self.connection.commit()
+        finally:
+            cursor.close()

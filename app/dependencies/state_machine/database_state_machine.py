@@ -5,6 +5,8 @@ from dependencies.mqtt.mqtt_functions import MQTTConfig, MQTTClient
 from dependencies.database_actions.sqlite_database_actions import SqliteDatabaseActions
 from dependencies.database_actions.profile_match import parse_profile_match
 from dependencies.reference_scans import ReferenceScans, parse_reference_scans
+from dependencies.edit_row import parse_editable_columns
+from types import SimpleNamespace
 import logging
 
 logger = logging.getLogger(__name__)
@@ -25,6 +27,12 @@ class DatabaseStateMachine(StateMachine):
         settings = parse_reference_scans(config.get("service", {}).get("database", {}).get("reference_scans"))
         self.reference_scans = ReferenceScans(settings) if settings else None
         self.reference_status = self.__get_topic(self.topics, "reference_status")
+        # opt-in per table (DB-31, dependencies.edit_row): the columns an admin may correct with edit_row,
+        # answered on the edit_status topic (configured, or <project>/database/<service_id>/edit_status)
+        tables = config.get("service", {}).get("database", {}).get("tables", [])
+        self.editable_columns = parse_editable_columns(tables)
+        self.edit_status = self.__get_topic(self.topics, "edit_status") or SimpleNamespace(
+            topic=f"{config.get('project', 'project')}/database/{self.service_id}/edit_status")
         # message_id of the instruction being served, echoed on the results it produces
         self.message_id = None
         self.state = IdleState(self)
