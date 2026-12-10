@@ -370,8 +370,11 @@ class SqliteDatabaseActions(DatabaseActions):
         try:
             cursor.execute(f"UPDATE {table} SET {assignments} WHERE id = ?;", (*fields.values(), row_id))
             if cursor.rowcount != 1:
-                self.connection.rollback()
                 raise ValueError(f"expected one row with id {row_id}, found {cursor.rowcount}")
             self.connection.commit()
+        except Exception:
+            # the connection is shared with searches: never leave this change half-open on it
+            self.connection.rollback()
+            raise
         finally:
             cursor.close()

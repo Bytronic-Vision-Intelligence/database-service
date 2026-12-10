@@ -53,8 +53,10 @@ def edit_row(database, table: str, row_id, fields, editable: dict) -> tuple[bool
     fields = {column: value.strip() for column, value in fields.items()}
     if not database.row_exists(table, row_id):
         return False, f"No row {row_id} in {table}"
-    if "sku" in fields and database.value_taken(table, "sku", fields["sku"], row_id):
-        return False, f"{fields['sku']} is already taken by another part"
+    for column, value in fields.items():
+        # SQLite column names ignore case, so "Sku" is the sku column too
+        if column.lower() == "sku" and database.value_taken(table, column, value, row_id):
+            return False, f"{value} is already taken by another part"
     database.edit_row(table, row_id, fields)
     changed = ", ".join(f"{column} = {value}" for column, value in fields.items())
     return True, f"Saved: {changed}"

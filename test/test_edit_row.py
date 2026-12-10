@@ -131,3 +131,22 @@ def test_the_idle_state_hands_edit_row_to_the_edit_state(monkeypatch):
     machine.change_state = machine.next.append
     IdleState(machine).tick()
     assert len(machine.next) == 1 and isinstance(machine.next[0], EditState)
+
+
+def test_a_name_clash_is_found_whatever_the_columns_case():
+    actions = SqliteDatabaseActions(":memory:")
+    actions.connection.execute("CREATE TABLE t (id INTEGER, Sku TEXT)")
+    actions.connection.executemany("INSERT INTO t VALUES (?, ?)", [(1, "A"), (2, "B")])
+    actions.connection.commit()
+    machine = _Machine(actions, editable={"t": ["Sku"]})
+    reply = ask(machine, row_id=1, fields={"Sku": "B"}, table="t")
+    assert reply["ok"] is False and "already taken" in reply["text"]
+    assert actions.connection.execute("SELECT Sku FROM t ORDER BY id").fetchall() == [("A",), ("B",)]
+
+
+def test_a_failed_update_is_rolled_back(table, monkeypatch):
+    table.connection.execute("CREATE UNIQUE INDEX one_name ON test_table (description)")
+    with pytest.raises(Exception):
+        table.edit_row("test_table", "id-1", {"description": "bowl"})   # rows 1 and 2 would share it
+    assert not table.connection.in_transaction
+    assert all_rows(table) == ROWS

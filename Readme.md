@@ -201,6 +201,8 @@ Every request is answered on the topic named `edit_status` when the config lists
 was saved or why nothing was (the table allows no edits, a column that cannot be edited, the name is taken, no such
 row). Each answer is logged, at INFO when saved and at WARNING when refused.
 
+Names are compared exactly, as `update_sku` does: `abc` and `ABC` are different parts. A rename between the presses of a `reference_scans` set does not reach the scans already taken: finish or cancel the set first.
+
 ## Images from camera-service-new
 
 By default an image topic reads the old camera-service's JSON packet (with
